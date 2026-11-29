@@ -65,6 +65,7 @@ export function AppSidebar({
     isOwner
 
   const navigation = [
+    { name: "Enterprise Workspace", icon: LayoutDashboard, path: "/enterprise" },
     {
       name:
         "Overview",
