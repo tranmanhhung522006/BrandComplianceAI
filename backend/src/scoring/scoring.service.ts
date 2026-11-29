@@ -334,7 +334,7 @@ export class ScoringService {
           job.assetVersionId,
 
         model:
-          'gpt-5.6-luna',
+          (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
         mode:
           'real',
@@ -367,9 +367,11 @@ export class ScoringService {
                 },
 
                 data: {
-                  status:
-                    ScoringJobStatus.COMPLETED,
-
+                  status: ScoringJobStatus.COMPLETED,
+                  policySnapshot: aiResult.policySnapshot,
+                  inputTokens: aiResult.inputTokens,
+                  outputTokens: aiResult.outputTokens,
+                  actualModel: aiResult.actualModel,
                   completedAt:
                     new Date(),
 
@@ -423,8 +425,7 @@ export class ScoringService {
                       check.uncertainty?.trim() ||
                       null,
 
-                    modelName:
-                      'gpt-5.6-luna',
+                    modelName: aiResult.actualModel,
 
                     modelVersion:
                       'current',
@@ -503,7 +504,7 @@ export class ScoringService {
             job.assetVersionId,
 
           model:
-            'gpt-5.6-luna',
+            (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
           promptVersion:
             '3.0',
@@ -527,7 +528,7 @@ export class ScoringService {
           'Real AI scoring completed',
 
         model:
-          'gpt-5.6-luna',
+          (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
         ...result,
       };
@@ -591,7 +592,7 @@ export class ScoringService {
               job.assetVersionId,
 
             model:
-              'gpt-5.6-luna',
+              (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
             error:
               message.substring(

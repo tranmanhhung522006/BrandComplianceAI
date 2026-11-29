@@ -352,7 +352,7 @@ Do not make the final approval or rejection decision.`,
       const response =
         await this.openai.responses.create({
           model:
-            'gpt-5.6-luna',
+            (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
           input: [
             {
@@ -375,7 +375,7 @@ Do not make the final approval or rejection decision.`,
   async scoreAssetCompliance(
     asset: MarketingAssetInput,
     campaignId: number,
-  ): Promise<ComplianceResult> {
+  ): Promise<ComplianceResult & { policySnapshot: { id: number; type: string; title: string; version: string; sha256: string | null }[]; inputTokens: number | null; outputTokens: number | null; actualModel: string }> {
     const documents =
       await this.complianceDocuments.getActiveDocuments(
         campaignId,
@@ -497,7 +497,7 @@ Return structured compliance results.`,
       const response =
         await this.openai.responses.parse({
           model:
-            'gpt-5.6-luna',
+            (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
           instructions:
             `You are an AI compliance assistant in a
@@ -617,6 +617,10 @@ or supported by the supplied source.`,
         response.output_parsed;
 
       return {
+        policySnapshot: [foreignLogoDocument, brandDocument, masDocument].flatMap(d => d ? [{id: d.id, type: d.documentType, title: d.title, version: d.version, sha256: d.sha256}] : []),
+        inputTokens: response.usage?.input_tokens ?? null,
+        outputTokens: response.usage?.output_tokens ?? null,
+        actualModel: response.model,
         foreignLogo:
           this.normalizeCheck(
             parsed.foreignLogo,

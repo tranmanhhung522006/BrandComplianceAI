@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -435,8 +436,8 @@ export class ComplianceDocumentsService {
                 mimeType:
                   file.mimetype,
 
-                fileSize:
-                  file.size,
+                fileSize: file.size,
+                sha256: createHash('sha256').update(file.buffer).digest('hex'),
 
                 openaiFileId:
                   openaiFile.id,

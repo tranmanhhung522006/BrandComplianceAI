@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { StorageService } from '../storage/storage.service.js';
 import {
   BadRequestException,
   ForbiddenException,
@@ -19,6 +21,7 @@ export class ReleasesService {
   constructor(
     private readonly prisma:
       PrismaService,
+    private readonly storage: StorageService,
   ) {}
 
   async releaseVersion(
@@ -131,6 +134,10 @@ export class ReleasesService {
       );
     }
 
+    if (version.sha256) {
+      const observed = createHash('sha256').update(await this.storage.read(version.fileUrl)).digest('hex');
+      if (observed !== version.sha256) throw new BadRequestException('Asset integrity verification failed');
+    }
     return this.prisma.$transaction(
       async (tx) => {
         const claimedVersion =
