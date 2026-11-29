@@ -1,3 +1,4 @@
+import { EnterpriseModule } from './enterprise/enterprise.module.js';
 import {
   Module,
 } from '@nestjs/common';
@@ -83,6 +84,7 @@ import {
     ReleasesModule,
     AuditModule,
     ComplianceDocumentsModule,
+    EnterpriseModule,
   ],
 
   controllers: [
