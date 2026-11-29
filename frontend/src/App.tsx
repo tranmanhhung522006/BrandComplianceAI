@@ -1,3 +1,4 @@
+import { EnterprisePage } from "@/pages/EnterprisePage"
 import {
   BrowserRouter,
   Navigate,
@@ -130,6 +131,7 @@ function AppRoutes() {
             }
           />
 
+          <Route path="/enterprise" element={<EnterprisePage />} />
           <Route
             path="/assets"
             element={

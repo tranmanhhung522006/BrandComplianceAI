@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
@@ -75,6 +76,9 @@ export class AiService {
       );
     }
 
+    if (version.sha256 && createHash('sha256').update(buffer).digest('hex') !== version.sha256) {
+      throw new BadRequestException('Asset integrity verification failed');
+    }
     const base64 =
       buffer.toString(
         'base64',
@@ -163,7 +167,7 @@ export class AiService {
         version.mimeType,
 
       model:
-        'gpt-5.6-luna',
+        (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
       analysis,
     };
@@ -199,11 +203,15 @@ export class AiService {
       campaignId,
 
       model:
-        'gpt-5.6-luna',
+        (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
       promptVersion:
         '3.0',
 
+      policySnapshot: result.policySnapshot,
+      inputTokens: result.inputTokens,
+      outputTokens: result.outputTokens,
+      actualModel: result.actualModel,
       checks: [
         {
           checkType:

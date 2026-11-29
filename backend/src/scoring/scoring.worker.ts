@@ -27,6 +27,7 @@ export class ScoringWorker {
       ScoringWorker.name,
     );
 
+  private nextPollAt = 0;
   private isRunning =
     false;
 
@@ -43,7 +44,7 @@ export class ScoringWorker {
 
   @Cron('*/5 * * * * *')
   async processPendingJobs() {
-    if (this.isRunning) {
+    if (this.isRunning || Date.now() < this.nextPollAt) {
       return;
     }
 
@@ -65,6 +66,7 @@ export class ScoringWorker {
         });
 
       if (!job) {
+        this.nextPollAt = Date.now() + 15000;
         return;
       }
 

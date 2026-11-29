@@ -81,6 +81,8 @@ model User {
   complianceDocumentsUploaded ComplianceDocument[] @relation("ComplianceDocumentUploader")
 
   auditLogs AuditLog[]
+  reviewAnnotations ReviewAnnotation[]
+  assignedReviews AssetVersion[] @relation("AssignedChecker")
 }
 
 // ======================================================
@@ -164,6 +166,10 @@ model AssetVersion {
   fileUrl  String
   mimeType String?
   fileSize Int?
+  sha256 String?
+  assignedCheckerId Int?
+  assignedChecker User? @relation("AssignedChecker", fields: [assignedCheckerId], references: [id], onDelete: SetNull)
+  annotations ReviewAnnotation[]
 
   status AssetVersionStatus @default(DRAFT)
 
@@ -183,6 +189,7 @@ model AssetVersion {
   release Release?
 
   @@unique([assetId, versionNumber])
+  @@index([assignedCheckerId, status])
 }
 
 // ======================================================
@@ -205,6 +212,11 @@ model ScoringJob {
   completedAt DateTime?
 
   results AiCheckResult[]
+  policySnapshot Json?
+  inputTokens Int?
+  outputTokens Int?
+  actualModel String?
+  @@index([status, createdAt])
 }
 
 // ======================================================
@@ -359,6 +371,7 @@ model ComplianceDocument {
   fileUrl  String
   mimeType String?
   fileSize Int?
+  sha256 String?
 
   openaiFileId String @unique
 
@@ -375,4 +388,17 @@ model ComplianceDocument {
 
   @@unique([campaignId, documentType, version])
   @@index([campaignId, documentType, isActive])
+}
+
+model ReviewAnnotation {
+  id Int @id @default(autoincrement())
+  assetVersionId Int
+  assetVersion AssetVersion @relation(fields: [assetVersionId], references: [id], onDelete: Cascade)
+  authorId Int
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  x Float
+  y Float
+  body String
+  createdAt DateTime @default(now())
+  @@index([assetVersionId, createdAt])
 }

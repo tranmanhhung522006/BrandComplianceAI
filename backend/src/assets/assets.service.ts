@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -471,8 +472,8 @@ export class AssetsService {
             mimeType:
               file.mimetype,
 
-            fileSize:
-              file.size,
+            fileSize: file.size,
+            sha256: createHash('sha256').update(file.buffer).digest('hex'),
 
             status:
               'DRAFT',
