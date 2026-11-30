@@ -3,10 +3,10 @@ name: iNET frontend CI/CD
 on:
   pull_request:
     branches: [main]
-    paths: ['frontend/**', '.github/workflows/deploy-inet.yml']
+    paths: ['frontend/**', 'wordpress-plugin/mu-plugins/**', 'wordpress-plugin/tests/**', '.github/workflows/deploy-inet.yml']
   push:
     branches: [main]
-    paths: ['frontend/**', '.github/workflows/deploy-inet.yml']
+    paths: ['frontend/**', 'wordpress-plugin/mu-plugins/**', 'wordpress-plugin/tests/**', '.github/workflows/deploy-inet.yml']
   workflow_dispatch:
     inputs:
       mode:
@@ -44,12 +44,20 @@ jobs:
           npm run build
           test -s dist/index.html
           test -d dist/assets
+      - name: Test WordPress session isolation
+        run: |
+          php -l wordpress-plugin/mu-plugins/bca-session-isolation.php
+          php wordpress-plugin/tests/session-isolation-test.php
       - name: Package frontend
-        run: tar -czf frontend-dist.tar.gz -C frontend/dist .
+        run: |
+          tar -czf frontend-dist.tar.gz -C frontend/dist .
+          cp wordpress-plugin/mu-plugins/bca-session-isolation.php .
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-dist
-          path: frontend-dist.tar.gz
+          path: |
+            frontend-dist.tar.gz
+            bca-session-isolation.php
           retention-days: 3
 
   inet:
@@ -101,6 +109,7 @@ jobs:
           [[ -f "$target/brand-compliance-ai.php" && -f "$target/dist/index.html" && -w "$target" ]]
           command -v tar >/dev/null
           command -v mktemp >/dev/null
+          [[ -d "$(dirname "$(dirname "$target")")/mu-plugins" && -w "$(dirname "$(dirname "$target")")/mu-plugins" ]]
           echo "SSH authentication, existing plugin and deployment path verified."
           VERIFY
           if [[ "$DEPLOY_MODE" == rollback ]]; then
@@ -129,6 +138,7 @@ jobs:
           release="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           [[ "$release" =~ ^[0-9]+-[0-9]+$ ]]
           ssh "${ssh_opts[@]}" "$remote" "umask 077; mkdir -p \"\$HOME/.bca-deploy\"; cat > \"\$HOME/.bca-deploy/$release.tar.gz\"" < frontend-dist.tar.gz
+          ssh "${ssh_opts[@]}" "$remote" "umask 077; cat > \"\$HOME/.bca-deploy/$release.php\"" < bca-session-isolation.php
           ssh "${ssh_opts[@]}" "$remote" "bash -s -- '$INET_DEPLOY_PATH' '$release'" <<'DEPLOY'
           set -euo pipefail
           umask 022
@@ -137,6 +147,11 @@ jobs:
           store="$HOME/.bca-deploy"
           archive="$store/$release.tar.gz"
           backup="$store/dist-$release"
+          mu_dir="$(dirname "$(dirname "$target")")/mu-plugins"
+          mu="$mu_dir/bca-session-isolation.php"
+          mu_backup="$store/mu-$release.php"
+          mu_stage="$mu_dir/.bca-session-$release.tmp"
+          mu_changed=0
           [[ -f "$target/brand-compliance-ai.php" && -f "$target/dist/index.html" && ! -e "$backup" ]]
           stage="$(mktemp -d "$target/.bca-stage.XXXXXX")"
           moved=0
@@ -145,8 +160,11 @@ jobs:
             if [[ "$status" != 0 && "$moved" == 1 && ! -e "$target/dist" && -d "$backup" ]]; then
               mv -- "$backup" "$target/dist" || echo "Rollback failed; restore backup manually." >&2
             fi
+            if [[ "$status" != 0 && "$mu_changed" == 1 ]]; then
+              if [[ -f "$mu_backup" ]]; then cp -p -- "$mu_backup" "$mu_stage" && mv -f -- "$mu_stage" "$mu"; else rm -f -- "$mu"; fi
+            fi
             if [[ -d "$stage" ]]; then rm -rf -- "$stage"; fi
-            rm -f -- "$archive"
+            rm -f -- "$archive" "$store/$release.php" "$mu_stage"
             exit "$status"
           }
           trap cleanup EXIT
@@ -154,9 +172,16 @@ jobs:
           test -s "$stage/index.html"
           test -d "$stage/assets"
           chmod 755 "$stage"
-          # Keep the PHP integration and WordPress configuration unchanged.
+          # Install the isolated MU plugin without overwriting the existing PHP integration.
+          test -s "$store/$release.php"
+          if [[ -e "$mu" ]]; then cp -p -- "$mu" "$mu_backup"; fi
+          cp -- "$store/$release.php" "$mu_stage"
+          chmod 644 "$mu_stage"
+          mv -f -- "$mu_stage" "$mu"
+          mu_changed=1
+          # Keep existing PHP integration and WordPress configuration unchanged.
           mv -- "$target/dist" "$backup"
           moved=1
           mv -- "$stage" "$target/dist"
-          echo "Frontend installed; previous dist retained outside website root."
+          echo "Frontend and isolated session guard installed; previous dist retained."
           DEPLOY

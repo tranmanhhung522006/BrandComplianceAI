@@ -77,8 +77,8 @@ export async function getCampaignMembers(
     await fetch(
       `${API_URL}/campaigns/${campaignId}/members`,
       {
-        credentials:
-          "include",
+        credentials: "include",
+      cache: "no-store",
       },
     )
 
@@ -112,8 +112,8 @@ export async function addCampaignMember(
             "application/json",
         },
 
-        credentials:
-          "include",
+        credentials: "include",
+      cache: "no-store",
 
         body:
           JSON.stringify(
@@ -150,8 +150,8 @@ export async function updateCampaignMemberRole(
             "application/json",
         },
 
-        credentials:
-          "include",
+        credentials: "include",
+      cache: "no-store",
 
         body:
           JSON.stringify({
@@ -184,8 +184,8 @@ export async function removeCampaignMember(
         method:
           "DELETE",
 
-        credentials:
-          "include",
+        credentials: "include",
+      cache: "no-store",
       },
     )
 

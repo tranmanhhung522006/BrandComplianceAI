@@ -78,8 +78,8 @@ export async function getVersionReviews(
     await fetch(
       `${API_URL}/reviews/versions/${versionId}`,
       {
-        credentials:
-          "include",
+        credentials: "include",
+      cache: "no-store",
       },
     )
 
@@ -101,8 +101,8 @@ export async function getHistoricalRelease(
     await fetch(
       `${API_URL}/releases/versions/${versionId}`,
       {
-        credentials:
-          "include",
+        credentials: "include",
+      cache: "no-store",
       },
     )
 
