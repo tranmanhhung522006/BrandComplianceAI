@@ -1,3 +1,4 @@
+import { EvaluationPage } from "@/pages/EvaluationPage"
 import { EnterprisePage } from "@/pages/EnterprisePage"
 import {
   BrowserRouter,
@@ -238,6 +239,7 @@ function AppRoutes() {
               />
             }
           >
+            <Route path="/admin/evaluation" element={<EvaluationPage />} />
             <Route
               path="/admin/releases"
               element={

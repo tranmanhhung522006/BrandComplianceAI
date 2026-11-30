@@ -4,7 +4,7 @@ import {
   FileCheck2,
   FileClock,
   FolderKanban,
-  Workflow,
+  FlaskConical,
   LayoutDashboard,
   LogOut,
   Rocket,
@@ -93,8 +93,8 @@ export function AppSidebar({
         "/assets",
     },
 
-    { name: "Workflow & insights", icon: Workflow, path: "/enterprise" },
 
+    ...(hasRole("MAKER") ? [{name:"Upload artwork",icon:FileCheck2,path:"/upload"}] : []),
     ...(canReview
       ? [
           {
@@ -134,14 +134,10 @@ export function AppSidebar({
         ]
       : []),
 
-    {
-      name:
-        "Audit Log",
-      icon:
-        FileClock,
-      path:
-        "/admin/audit",
-    },
+    ...(canManageCompliance ? [
+      { name: "AI Evaluation", icon: FlaskConical, path: "/admin/evaluation" },
+      { name: "Audit Log", icon: FileClock, path: "/admin/audit" },
+    ] : []),
   ]
 
   const displayName =

@@ -1,3 +1,4 @@
+import { InlineArtwork } from "@/components/final/InlineArtwork"
 import {
   useCallback,
   useEffect,
@@ -1148,6 +1149,7 @@ export function AssetDetailPage() {
         )}
       </section>
 
+      {previousVersion && selectedVersion && <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="font-semibold">Revision checklist</h3><p className="mt-1 text-sm text-slate-500">Compare advisory results across versions. Only a Checker can confirm that an issue is resolved.</p><div className="mt-4 grid gap-3 sm:grid-cols-3">{comparisonRows.map(row=><div key={row.checkType} className="rounded-lg border border-slate-200 p-3"><p className="text-sm font-medium">{getCheckName(row.checkType)}</p><p className="mt-2 text-xs text-slate-500">{row.previousLabel} → {row.currentLabel}</p><p className="mt-2 text-sm font-medium">{!row.current||!row.previous?"Awaiting comparable results":row.previous.score<71&&row.current.score>=71?"Potentially addressed":row.current.score<71&&row.previous.score>=71?"New concern":row.current.score<71?"Needs Checker review":"Likely pass in both"}</p></div>)}</div></section>}
       {error && (
         <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error}
@@ -1416,6 +1418,7 @@ export function AssetDetailPage() {
                     )}
                   />
 
+                  <InlineArtwork key={selectedVersion.id} versionId={selectedVersion.id} />
                   <DetailRow
                     label="Uploaded"
                     value={new Date(
