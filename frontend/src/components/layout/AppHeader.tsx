@@ -131,14 +131,14 @@ export function AppHeader({
   } =
     useAuth()
 
-  const {role}=useWorkspace()
+  const {available}=useWorkspace()
   const pageTitle =
     getPageTitle(
       location.pathname,
     )
 
-  const roleText=role??"MEMBER"
-  const canUpload=role==="MAKER"
+  const roleText=available.length?available.join(" · "):"MEMBER"
+  const canUpload=available.includes("MAKER")
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-xl sm:h-20 sm:px-6 lg:px-8">

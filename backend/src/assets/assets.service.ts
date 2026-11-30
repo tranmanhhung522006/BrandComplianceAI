@@ -196,20 +196,15 @@ export class AssetsService {
           createdById,
       );
 
-    const isOwner =
-      campaign.ownerId ===
-      createdById;
-
     const isMaker =
       membership?.role ===
       CampaignRole.MAKER;
 
     if (
-      !isOwner &&
       !isMaker
     ) {
       throw new ForbiddenException(
-        'Only campaign owner or Maker can create assets',
+        'Only Maker can create assets',
       );
     }
 
@@ -556,20 +551,15 @@ export class AssetsService {
           uploadedById,
       );
 
-    const isOwner =
-      asset.campaign.ownerId ===
-      uploadedById;
-
     const isMaker =
       membership?.role ===
       CampaignRole.MAKER;
 
     if (
-      !isOwner &&
       !isMaker
     ) {
       throw new ForbiddenException(
-        'Only campaign owner or Maker can upload asset versions',
+        'Only Maker can upload asset versions',
       );
     }
 

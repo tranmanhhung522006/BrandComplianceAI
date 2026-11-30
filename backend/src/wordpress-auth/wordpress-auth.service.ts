@@ -1,3 +1,4 @@
+import {canCreateCampaign} from '../auth/campaign-creation.js';
 import {
   createHmac,
   timingSafeEqual,
@@ -379,8 +380,7 @@ export class WordPressAuthService {
 
     return {
       token,
-      user:
-        sessionUser,
+      user:{...sessionUser,canCreateCampaign:canCreateCampaign(sessionUser.email,sessionUser.campaignMemberships.map(m=>m.role))},
     }
   }
 }

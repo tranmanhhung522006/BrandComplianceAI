@@ -40,7 +40,7 @@ export function AppSidebar({
   } =
     useAuth()
 
-  const {role,available,selectRole}=useWorkspace()
+  const {available}=useWorkspace()
   if (!user) {
     return null
   }
@@ -48,9 +48,9 @@ export function AppSidebar({
   const navigation = [
     {name:"Overview",icon:LayoutDashboard,path:"/"},
     {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
-    ...(role==="MAKER"?[{name:"My Assets",icon:FileCheck2,path:"/assets"},{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
-    ...(role==="CHECKER"?[{name:"Reviews",icon:ClipboardCheck,path:"/reviews"}]:[]),
-    ...(role==="ADMIN"?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"}]:[]),
+    ...(available.includes("MAKER")?[...(!available.includes("ADMIN")?[{name:"My Assets",icon:FileCheck2,path:"/assets"}]:[]),{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
+    ...(available.includes("CHECKER")?[{name:"Reviews",icon:ClipboardCheck,path:"/reviews"}]:[]),
+    ...(available.includes("ADMIN")?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"}]:[]),
   ]
   const displayName =
     user.name?.trim() ||
@@ -68,7 +68,7 @@ export function AppSidebar({
       .slice(0, 2)
       .toUpperCase()
 
-  const workspaceLabel=role?role+" WORKSPACE":"MEMBER WORKSPACE"
+  const workspaceLabel=available.length===1?available[0]+" WORKSPACE":"WORKSPACE"
 
   async function handleLogout() {
     onMobileClose()
@@ -118,7 +118,6 @@ export function AppSidebar({
           {workspaceLabel}
         </p>
 
-        {available.length>1&&<label className="mb-4 block px-2 text-xs font-medium text-slate-500">Switch workspace<select aria-label="Switch workspace" className="mt-2 w-full rounded-lg border border-slate-200 bg-white p-2.5 text-sm text-slate-800" value={role??""} onChange={e=>{const next=available.find(r=>r===e.target.value);if(next){selectRole(next);onMobileClose()}}}>{available.map(r=><option key={r} value={r}>{r[0]+r.slice(1).toLowerCase()}</option>)}</select></label>}
         <nav className="space-y-1">
           {navigation.map(
             (item) => {

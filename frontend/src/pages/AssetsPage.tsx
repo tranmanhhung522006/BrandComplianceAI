@@ -44,11 +44,11 @@ export function AssetsPage() {
     useNavigate()
 
   const {
-    user,
+    user,hasCampaignRole,
   } =
     useAuth()
 
-  const {role,includesCampaign}=useWorkspace()
+  const {available}=useWorkspace()
   const [assets, setAssets] =
     useState<BackendAsset[]>([])
 
@@ -61,7 +61,7 @@ export function AssetsPage() {
     )
 
   const canManageAssets =
-    role==="MAKER"
+    available.includes("MAKER")
 
   const loadAssets =
     useCallback(
@@ -73,8 +73,8 @@ export function AssetsPage() {
           const data =
             await getAssets()
 
-          const scoped=data.filter(a=>includesCampaign(a.campaignId))
-          setAssets(role==='MAKER'?makerItems(scoped,user?.id??0).map(r=>r.asset):scoped)
+          const ownIds=new Set(makerItems(data,user?.id??0).map(r=>r.asset.id))
+          setAssets(data.filter(a=>hasCampaignRole(a.campaignId,"ADMIN")||(hasCampaignRole(a.campaignId,"MAKER")&&ownIds.has(a.id))))
         } catch (err) {
           console.error(
             "Failed to load assets:",
@@ -90,7 +90,7 @@ export function AssetsPage() {
           setLoading(false)
         }
       },
-      [includesCampaign,role,user?.id],
+      [hasCampaignRole,user?.id],
     )
 
   useEffect(() => {

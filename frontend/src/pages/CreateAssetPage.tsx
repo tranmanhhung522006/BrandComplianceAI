@@ -1,3 +1,4 @@
+import {useAuth} from "@/context/AuthContext"
 import {
   useEffect,
   useMemo,
@@ -35,6 +36,7 @@ import type {
 } from "@/types/dashboard"
 
 export function CreateAssetPage() {
+  const {canManageAssets}=useAuth()
   const navigate =
     useNavigate()
 
@@ -87,7 +89,7 @@ export function CreateAssetPage() {
         setLoading(true)
 
         const data =
-          await getCampaigns()
+          (await getCampaigns()).filter(c=>canManageAssets(c.id)&&!c.archivedAt)
 
         setCampaigns(data)
 
@@ -134,7 +136,7 @@ export function CreateAssetPage() {
     }
 
     void loadCampaigns()
-  }, [requestedCampaignId])
+  }, [requestedCampaignId,canManageAssets])
 
   const selectedCampaign =
     useMemo(() => {

@@ -1,3 +1,4 @@
+import {canCreateCampaign} from './campaign-creation.js'
 import {
   BadRequestException,
   Injectable,
@@ -102,6 +103,6 @@ export class AuthService {
       )
     }
 
-    return user
+    return {...user,canCreateCampaign:canCreateCampaign(user.email,user.campaignMemberships.map(m=>m.role))}
   }
 }

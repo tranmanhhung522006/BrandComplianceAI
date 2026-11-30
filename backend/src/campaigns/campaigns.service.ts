@@ -1,3 +1,4 @@
+import {canCreateCampaign} from '../auth/campaign-creation.js';
 import {
   BadRequestException,
   ConflictException,
@@ -105,7 +106,7 @@ export class CampaignsService {
         },
 
         select: {
-          id: true,
+          id: true,email:true,campaignMemberships:{select:{role:true}},
         },
       });
 
@@ -115,6 +116,7 @@ export class CampaignsService {
       );
     }
 
+    if(!canCreateCampaign(owner.email,owner.campaignMemberships.map(m=>m.role)))throw new ForbiddenException("Only authorized Admins can create campaigns");
     const parsedDeadline =
       this.parseDeadline(
         deadline,
