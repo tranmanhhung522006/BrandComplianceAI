@@ -72,6 +72,7 @@ export interface AuthUser {
   id: number
   email: string
   name: string | null
+  canCreateCampaign?: boolean
   campaignMemberships: CampaignMembership[]
   campaignsOwned: OwnedCampaign[]
 }
@@ -131,6 +132,7 @@ function normalizeUser(
     name:
       data.name,
 
+    canCreateCampaign: data.canCreateCampaign === true,
     campaignMemberships:
       data.campaignMemberships ??
       [],
@@ -285,14 +287,11 @@ export function AuthProvider({
             0
         ) {
           roleSet.add(
-            "MAKER",
-          )
-
-          roleSet.add(
             "ADMIN",
           )
         }
 
+        if(user?.canCreateCampaign)roleSet.add('ADMIN')
         return Array.from(
           roleSet,
         )
@@ -377,7 +376,6 @@ export function AuthProvider({
         }
 
         return (
-          role === "MAKER" ||
           role === "ADMIN"
         )
       },
@@ -391,17 +389,8 @@ export function AuthProvider({
       (
         campaignId: number,
       ) =>
-        isCampaignOwner(
-          campaignId,
-        ) ||
-        hasCampaignRole(
-          campaignId,
-          "MAKER",
-        ),
-      [
-        hasCampaignRole,
-        isCampaignOwner,
-      ],
+        hasCampaignRole(campaignId,"MAKER"),
+      [hasCampaignRole],
     )
 
   const canAdminCampaign =

@@ -1,3 +1,4 @@
+import {useAuth} from "@/context/AuthContext"
 import {useWorkspace} from "@/context/WorkspaceContext"
 import {
   useCallback,
@@ -38,18 +39,17 @@ import type {
 } from "@/types/dashboard"
 
 export function CampaignsPage() {
-  const {includesCampaign}=useWorkspace()
+  const {includesCampaign,isHidden,toggleHidden}=useWorkspace()
+  const {user}=useAuth()
+  const canCreate=user?.canCreateCampaign===true
+  const [tab,setTab]=useState<'active'|'hidden'|'archived'>('active')
+  const showArchived=tab==='archived'
   const navigate =
     useNavigate()
 
-  const [campaigns, setCampaigns] =
+  const [allCampaigns, setCampaigns] =
     useState<BackendCampaign[]>([])
 
-  const [
-    showArchived,
-    setShowArchived,
-  ] =
-    useState(false)
 
   const [assets, setAssets] =
     useState<BackendAsset[]>([])
@@ -122,6 +122,7 @@ export function CampaignsPage() {
     loadCampaigns,
   ])
 
+  const campaigns=useMemo(()=>allCampaigns.filter(c=>showArchived||isHidden(c.id)===(tab==='hidden')),[allCampaigns,showArchived,isHidden,tab])
   const totalAssets =
     useMemo(() => {
       const visibleCampaignIds =
@@ -231,7 +232,7 @@ export function CampaignsPage() {
             Refresh
           </Button>
 
-          <Button
+          {canCreate&&<Button
             className="w-fit rounded-xl bg-blue-600 hover:bg-blue-700"
             onClick={() =>
               navigate(
@@ -242,7 +243,7 @@ export function CampaignsPage() {
             <Plus className="size-4" />
 
             New campaign
-          </Button>
+          </Button>}
         </div>
       </section>
 
@@ -274,41 +275,10 @@ export function CampaignsPage() {
         </div>
       )}
 
-      <div className="mb-6 flex w-fit rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-        <Button
-          type="button"
-          variant={
-            !showArchived
-              ? "default"
-              : "ghost"
-          }
-          className="rounded-lg"
-          onClick={() =>
-            setShowArchived(
-              false,
-            )
-          }
-        >
-          Active campaigns
-        </Button>
-
-        <Button
-          type="button"
-          variant={
-            showArchived
-              ? "default"
-              : "ghost"
-          }
-          className="rounded-lg"
-          onClick={() =>
-            setShowArchived(
-              true,
-            )
-          }
-        >
-          Archived campaigns
-        </Button>
+      <div className="mb-3 flex w-fit flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        {(['active','hidden','archived'] as const).map(t=><Button key={t} type="button" variant={tab===t?"default":"ghost"} className="rounded-lg" onClick={()=>setTab(t)}>{t[0].toUpperCase()+t.slice(1)}</Button>)}
       </div>
+      <p className="mb-6 text-xs text-slate-500">Hidden campaigns are personal to this account on this browser. Review and release queues are unchanged.</p>
 
       <section className="mb-6 grid gap-4 sm:grid-cols-2">
         <Card className="border-slate-200 shadow-sm">
@@ -321,7 +291,7 @@ export function CampaignsPage() {
               <p className="text-sm text-slate-500">
                 {showArchived
                   ? "Archived campaigns"
-                  : "Active campaigns"}
+                  : tab==="hidden"?"Hidden campaigns":"Active campaigns"}
               </p>
 
               <p className="text-2xl font-semibold">
@@ -360,7 +330,7 @@ export function CampaignsPage() {
             <h3 className="font-semibold">
               {showArchived
                 ? "Archived campaigns"
-                : "Active campaigns"}
+                : tab==="hidden"?"Hidden campaigns":"Active campaigns"}
             </h3>
 
             <p className="mt-1 text-sm text-slate-500">
@@ -420,16 +390,16 @@ export function CampaignsPage() {
                 <p className="mt-4 font-medium">
                   {showArchived
                     ? "No archived campaigns"
-                    : "No campaigns yet"}
+                    : tab==="hidden"?"No hidden campaigns":"No campaigns yet"}
                 </p>
 
                 <p className="mt-1 text-sm text-slate-500">
                   {showArchived
                     ? "Archived campaigns will appear here and remain available for traceability."
-                    : "Create your first campaign to begin organizing marketing assets."}
+                    : tab==="hidden"?"Campaigns you hide will appear here.":canCreate?"Create a campaign to begin organizing marketing assets.":"Ask an Admin to invite you to a campaign."}
                 </p>
 
-                {!showArchived && (
+                {tab==="active" && canCreate && (
                   <Button
                     className="mt-5 rounded-xl bg-blue-600 hover:bg-blue-700"
                     onClick={() =>
@@ -454,17 +424,15 @@ export function CampaignsPage() {
               },
               index,
             ) => (
+              <div key={campaign.id} className="flex flex-wrap items-center border-b border-slate-100">
               <button
-                key={
-                  campaign.id
-                }
                 type="button"
                 onClick={() =>
                   navigate(
                     `/campaigns/${campaign.id}`,
                   )
                 }
-                className={`flex w-full items-center gap-4 px-6 py-5 text-left transition hover:bg-slate-50 ${
+                className={`flex min-w-0 flex-1 items-center gap-4 px-6 py-5 text-left transition hover:bg-slate-50 ${
                   index !==
                   campaignsWithAssets.length -
                     1
@@ -562,6 +530,8 @@ export function CampaignsPage() {
 
                 <ArrowRight className="size-4 shrink-0 text-slate-400 md:hidden" />
               </button>
+              {!showArchived&&<Button type="button" variant="outline" size="sm" className="mx-3 my-2 shrink-0 rounded-lg" onClick={()=>toggleHidden(campaign.id)}>{isHidden(campaign.id)?"Unhide":"Hide"}</Button>}
+              </div>
             ),
           )}
         </CardContent>

@@ -40,7 +40,7 @@ export function CreateCampaignPage() {
     useNavigate()
 
   const {
-    user,
+    user,refreshSession,
   } =
     useAuth()
 
@@ -81,6 +81,7 @@ export function CreateCampaignPage() {
     "Signed-in user"
 
   async function handleCreate() {
+    if(!user?.canCreateCampaign){setError("Only authorized Admins can create campaigns.");return}
     if (!name.trim()) {
       setError(
         "Campaign name is required.",
@@ -107,9 +108,8 @@ export function CreateCampaignPage() {
             null,
         })
 
-      setCreatedCampaign(
-        result,
-      )
+      setCreatedCampaign(result)
+      await refreshSession()
     } catch (err) {
       console.error(
         "Failed to create campaign:",
@@ -126,6 +126,7 @@ export function CreateCampaignPage() {
     }
   }
 
+  if(!user?.canCreateCampaign)return <div className="p-8"><h2 className="text-xl font-semibold">Campaign creation is restricted</h2><p className="my-3 text-sm text-slate-500">Only authorized Admins can create a campaign.</p><Button onClick={()=>navigate("/campaigns")}>Back to campaigns</Button></div>
   if (createdCampaign) {
     return (
       <div className="mx-auto max-w-[850px] p-6 lg:p-8">
@@ -156,7 +157,7 @@ export function CreateCampaignPage() {
               <strong>
                 {createdCampaign.name}
               </strong>{" "}
-              is ready. You can now create marketing assets inside this campaign.
+              is ready. Add Makers and Checkers, then attach compliance documents.
             </p>
 
             <div className="mx-auto mt-8 grid max-w-lg gap-3 sm:grid-cols-3">
@@ -201,12 +202,12 @@ export function CreateCampaignPage() {
                 className="rounded-xl bg-blue-600 hover:bg-blue-700"
                 onClick={() =>
                   navigate(
-                    `/assets/new?campaignId=${createdCampaign.id}`,
+                    `/campaigns/${createdCampaign.id}/team`,
                   )
                 }
               >
                 <Plus className="size-4" />
-                Create first asset
+                Manage team
               </Button>
             </div>
           </CardContent>
