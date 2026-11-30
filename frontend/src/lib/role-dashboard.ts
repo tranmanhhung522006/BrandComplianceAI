@@ -1,0 +1,7 @@
+import type {AssetStatus,BackendAsset,BackendAssetVersion,BackendCampaign,CampaignRole,ReviewQueueVersion} from "@/types/dashboard"
+export function latestVersion(a:BackendAsset):BackendAssetVersion|null {return a.versions.reduce<BackendAssetVersion|null>((latest,v)=>!latest||v.versionNumber>latest.versionNumber?v:latest,null)}
+export function deadlineTime(v:string|null|undefined){const t=v?Date.parse(v):NaN;return Number.isFinite(t)?t:Infinity}
+export function roleCampaigns(campaigns:BackendCampaign[],role:CampaignRole,hasRole:(id:number,role:CampaignRole)=>boolean){return campaigns.filter(c=>!c.archivedAt&&hasRole(c.id,role))}
+export function makerItems(assets:BackendAsset[],userId:number){return assets.map(asset=>({asset,version:latestVersion(asset)})).filter(({asset,version})=>asset.createdById===userId||version?.uploadedById===userId).sort((a,b)=>Date.parse(b.version?.updatedAt??b.asset.updatedAt)-Date.parse(a.version?.updatedAt??a.asset.updatedAt))}
+export function releaseItems(assets:BackendAsset[],status:AssetStatus){return assets.flatMap(asset=>asset.versions.filter(v=>v.status===status).map(version=>({asset,version}))).sort((a,b)=>Date.parse(b.version.updatedAt)-Date.parse(a.version.updatedAt))}
+export function reviewItems(queue:ReviewQueueVersion[],campaignIds:Set<number>,userId:number){return queue.filter(v=>campaignIds.has(v.asset.campaignId)&&!v.asset.campaign.archivedAt&&v.status==="IN_REVIEW"&&v.uploadedById!==userId)}

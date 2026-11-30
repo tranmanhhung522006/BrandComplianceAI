@@ -1,563 +1,66 @@
-import { RoleJourney } from "@/components/final/RoleJourney"
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react"
+import {useCallback,useEffect,useMemo,useState} from "react"
+import {Link} from "react-router-dom"
+import {ArrowRight, AlertCircle, Bot, ClipboardCheck, Clock3, FileCheck2, FileImage, FolderKanban, Layers3, Loader2, RefreshCw, Rocket, Upload} from "lucide-react"
+import {useAuth} from "@/context/AuthContext"
+import {getAssets,getCampaigns,getReviewQueue} from "@/services/api"
+import type {AssetStatus,BackendAsset,BackendAssetVersion,BackendCampaign,CampaignRole,ReviewQueueVersion} from "@/types/dashboard"
+import {MetricCard} from "@/components/dashboard/MetricCard"
+import {StatusBadge} from "@/components/dashboard/StatusBadge"
+import {Button} from "@/components/ui/button"
+import {latestVersion,deadlineTime,roleCampaigns,makerItems,releaseItems,reviewItems} from "@/lib/role-dashboard"
 
-import {
-  ChevronRight,
-  ClipboardCheck,
-  FileCheck2,
-  FileText,
-  Layers3,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-} from "lucide-react"
-
-import {
-  useNavigate,
-} from "react-router-dom"
-
-import { MetricCard } from "@/components/dashboard/MetricCard"
-import { StatusBadge } from "@/components/dashboard/StatusBadge"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card"
-import {
-  useAuth,
-} from "@/context/AuthContext"
-import { getAssets } from "@/services/api"
-import type {
-  BackendAsset,
-  BackendAssetVersion,
-} from "@/types/dashboard"
-
-function getLatestVersion(
-  asset: BackendAsset,
-): BackendAssetVersion | null {
-  if (
-    !asset.versions ||
-    asset.versions.length === 0
-  ) {
-    return null
-  }
-
-  return asset.versions.reduce(
-    (latest, current) =>
-      current.versionNumber >
-      latest.versionNumber
-        ? current
-        : latest,
-  )
+type AssetRow={asset:BackendAsset;version:BackendAssetVersion|null}
+const titles:Record<CampaignRole,string>={MAKER:"My artwork",CHECKER:"Review workspace",ADMIN:"Compliance overview"}
+const descriptions:Record<CampaignRole,string>={MAKER:"Prepare artwork, follow AI screening and respond to revision requests.",CHECKER:"Prioritize pending reviews, verify AI evidence and make accountable decisions.",ADMIN:"Monitor campaign progress, manage compliance and release approved versions."}
+const roleNames:Record<CampaignRole,string>={MAKER:"Maker",CHECKER:"Checker",ADMIN:"Admin"}
+const roleOrder:CampaignRole[]=["ADMIN","CHECKER","MAKER"]
+const dateLabel=(v:string|null|undefined)=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleDateString():"No deadline"
+const risk=(v:ReviewQueueVersion)=>v.aiCheckResults.some(r=>r.score<=30)
+const near=(v:ReviewQueueVersion)=>deadlineTime(v.asset.campaign.deadline)<=Date.now()+86400000
+function Panel({title,description,children,action}:{title:string;description?:string;children:React.ReactNode;action?:React.ReactNode}){
+ return <section className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm"><header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4"><div><h3 className="font-semibold">{title}</h3>{description&&<p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>}</div>{action}</header>{children}</section>
 }
-
-export function DashboardPage() {
-  const navigate =
-    useNavigate()
-
-  const {
-    user,
-  } =
-    useAuth()
-
-  const [assets, setAssets] =
-    useState<BackendAsset[]>([])
-
-  const [loading, setLoading] =
-    useState(true)
-
-  const [error, setError] =
-    useState<string | null>(null)
-
-  const loadDashboard =
-    useCallback(
-      async () => {
-        try {
-          setLoading(true)
-          setError(null)
-
-          const data =
-            await getAssets()
-
-          setAssets(data)
-        } catch (err) {
-          console.error(
-            "Failed to load assets:",
-            err,
-          )
-
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load dashboard data.",
-          )
-        } finally {
-          setLoading(false)
-        }
-      },
-      [],
-    )
-
-  useEffect(() => {
-    void loadDashboard()
-  }, [loadDashboard])
-
-  const dashboardAssets =
-    useMemo(() => {
-      return assets
-        .map((asset) => ({
-          asset,
-          latestVersion:
-            getLatestVersion(asset),
-        }))
-        .sort((a, b) => {
-          const aDate =
-            a.latestVersion?.updatedAt ??
-            a.asset.updatedAt
-
-          const bDate =
-            b.latestVersion?.updatedAt ??
-            b.asset.updatedAt
-
-          return (
-            new Date(bDate).getTime() -
-            new Date(aDate).getTime()
-          )
-        })
-    }, [assets])
-
-  const totalVersions =
-    useMemo(() => {
-      return assets.reduce(
-        (total, asset) =>
-          total +
-          (asset.versions?.length ?? 0),
-        0,
-      )
-    }, [assets])
-
-  const inReview =
-    useMemo(() => {
-      return dashboardAssets.filter(
-        ({ latestVersion }) =>
-          latestVersion?.status ===
-          "IN_REVIEW",
-      ).length
-    }, [dashboardAssets])
-
-  const released =
-    useMemo(() => {
-      return dashboardAssets.filter(
-        ({ latestVersion }) =>
-          latestVersion?.status ===
-          "RELEASED",
-      ).length
-    }, [dashboardAssets])
-
-  const hasInitialData =
-    assets.length > 0
-
-  const metricUnavailable =
-    !hasInitialData &&
-    (loading || Boolean(error))
-
-  const displayName =
-    user?.name?.trim() ||
-    user?.email ||
-    "there"
-
-  return (
-    <div className="mx-auto max-w-[1500px] p-6 lg:p-8">
-      <section className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-        <div>
-          <p className="mb-1 text-sm font-medium text-blue-600">
-            Compliance workspace
-          </p>
-
-          <h2 className="text-3xl font-semibold tracking-tight">
-            Welcome back, {displayName}.
-          </h2>
-
-          <p className="mt-2 text-sm text-slate-500">
-            Monitor assets, versions and
-            compliance workflow activity.
-          </p>
-        </div>
-
-        <Button
-          variant="outline"
-          className="w-fit rounded-xl bg-white"
-          disabled={loading}
-          onClick={() =>
-            void loadDashboard()
-          }
-        >
-          {loading ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <RefreshCw className="size-4" />
-          )}
-
-          Refresh
-        </Button>
-      </section>
-
-      {error && (
-        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-red-700">
-              Dashboard data could not be refreshed.
-            </p>
-
-            <p className="mt-1 text-xs text-red-600">
-              {error}
-            </p>
-          </div>
-
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-fit border-red-200 bg-white text-red-700 hover:bg-red-100"
-            disabled={loading}
-            onClick={() =>
-              void loadDashboard()
-            }
-          >
-            <RefreshCw className="size-4" />
-
-            Retry
-          </Button>
-        </div>
-      )}
-
-      <RoleJourney />
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          title="Total Assets"
-          value={
-            metricUnavailable
-              ? "—"
-              : String(assets.length)
-          }
-          description="Assets in your workspace"
-          icon={FileText}
-        />
-
-        <MetricCard
-          title="Total Versions"
-          value={
-            metricUnavailable
-              ? "—"
-              : String(totalVersions)
-          }
-          description="Uploaded asset versions"
-          icon={Layers3}
-        />
-
-        <MetricCard
-          title="In Review"
-          value={
-            metricUnavailable
-              ? "—"
-              : String(inReview)
-          }
-          description="Waiting for human review"
-          icon={ClipboardCheck}
-        />
-
-        <MetricCard
-          title="Released"
-          value={
-            metricUnavailable
-              ? "—"
-              : String(released)
-          }
-          description="Latest versions released"
-          icon={FileCheck2}
-        />
-      </section>
-
-      <section className="mt-8 grid gap-6 xl:grid-cols-[1fr_360px]">
-        <Card className="border-slate-200 shadow-sm">
-          <CardContent className="p-0">
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
-              <div>
-                <h3 className="font-semibold">
-                  Recent assets
-                </h3>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Marketing assets available in
-                  your workspace.
-                </p>
-              </div>
-
-              <Button
-                variant="ghost"
-                className="text-blue-600"
-                onClick={() =>
-                  navigate("/assets")
-                }
-              >
-                View all
-
-                <ChevronRight className="size-4" />
-              </Button>
-            </div>
-
-            {loading &&
-              !hasInitialData && (
-                <div className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-slate-500">
-                  <Loader2 className="size-4 animate-spin" />
-
-                  Loading assets...
-                </div>
-              )}
-
-            {!loading &&
-              !error &&
-              dashboardAssets.length ===
-                0 && (
-                <div className="px-6 py-12 text-center">
-                  <FileText className="mx-auto mb-3 size-9 text-slate-300" />
-
-                  <p className="text-sm font-medium">
-                    No assets yet
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Create a marketing asset to
-                    begin the compliance workflow.
-                  </p>
-
-                  <Button
-                    variant="outline"
-                    className="mt-5 rounded-xl"
-                    onClick={() =>
-                      navigate("/assets")
-                    }
-                  >
-                    Open assets
-                  </Button>
-                </div>
-              )}
-
-            {!loading &&
-              error &&
-              !hasInitialData && (
-                <div className="px-6 py-12 text-center">
-                  <ShieldCheck className="mx-auto size-9 text-red-300" />
-
-                  <p className="mt-4 text-sm font-medium">
-                    Unable to load recent assets
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Retry the request to restore
-                    dashboard data.
-                  </p>
-
-                  <Button
-                    variant="outline"
-                    className="mt-5 rounded-xl"
-                    disabled={loading}
-                    onClick={() =>
-                      void loadDashboard()
-                    }
-                  >
-                    <RefreshCw className="size-4" />
-
-                    Retry
-                  </Button>
-                </div>
-              )}
-
-            {dashboardAssets.map(
-              (
-                {
-                  asset,
-                  latestVersion,
-                },
-                index,
-              ) => (
-                <div
-                  key={asset.id}
-                  className={`flex flex-col gap-4 px-6 py-5 transition hover:bg-slate-50/70 md:flex-row md:items-center ${
-                    index !==
-                    dashboardAssets.length -
-                      1
-                      ? "border-b border-slate-100"
-                      : ""
-                  }`}
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-4">
-                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white">
-                      <FileText className="size-5 text-slate-500" />
-                    </div>
-
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">
-                        {asset.name}
-                      </p>
-
-                      <p className="mt-1 truncate text-xs text-slate-500">
-                        {asset.campaign?.name ??
-                          "No campaign"}
-
-                        {latestVersion &&
-                          ` · v${latestVersion.versionNumber}`}
-                      </p>
-
-                      <p className="mt-1 truncate text-xs text-slate-400">
-                        Created by{" "}
-                        {asset.createdBy
-                          ?.name ??
-                          "Unknown"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-5 md:justify-end">
-                    {latestVersion ? (
-                      <StatusBadge
-                        status={
-                          latestVersion.status
-                        }
-                      />
-                    ) : (
-                      <span className="text-xs text-slate-400">
-                        No version
-                      </span>
-                    )}
-
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="rounded-lg"
-                      aria-label={`Open ${asset.name}`}
-                      onClick={() =>
-                        navigate(
-                          `/assets/${asset.id}`,
-                        )
-                      }
-                    >
-                      <ChevronRight className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              ),
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6">
-          <Card className="border-slate-200 shadow-sm">
-            <CardContent className="p-6">
-              <div className="mb-5 flex items-start justify-between">
-                <div>
-                  <h3 className="font-semibold">
-                    Workflow status
-                  </h3>
-
-                  <p className="mt-1 text-sm text-slate-500">
-                    Based on latest versions.
-                  </p>
-                </div>
-
-                <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50">
-                  <ShieldCheck className="size-5 text-blue-600" />
-                </div>
-              </div>
-
-              {metricUnavailable ? (
-                <div className="py-4 text-center text-sm text-slate-500">
-                  {loading
-                    ? "Loading workflow status..."
-                    : "Workflow status is unavailable."}
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <WorkflowRow
-                    label="Total assets"
-                    value={
-                      assets.length
-                    }
-                  />
-
-                  <WorkflowRow
-                    label="Total versions"
-                    value={
-                      totalVersions
-                    }
-                  />
-
-                  <WorkflowRow
-                    label="In review"
-                    value={inReview}
-                  />
-
-                  <WorkflowRow
-                    label="Released"
-                    value={released}
-                  />
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 bg-slate-950 text-white shadow-sm">
-            <CardContent className="p-6">
-              <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-white/10">
-                <ShieldCheck className="size-5" />
-              </div>
-
-              <h3 className="text-lg font-semibold">
-                AI compliance engine
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-slate-400">
-                Asset versions are evaluated by
-                the AI engine before human
-                review and final release.
-              </p>
-
-              <Button
-                className="mt-5 w-full rounded-xl bg-white text-slate-950 hover:bg-slate-100"
-                onClick={() =>
-                  navigate("/assets")
-                }
-              >
-                View assets
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </section>
-    </div>
-  )
+function Empty({text}:{text:string}){return <div className="px-5 py-9 text-center"><FileImage className="mx-auto mb-3 size-8 text-slate-300"/><p className="text-sm text-slate-500">{text}</p></div>}
+function Action({to,children}:{to:string;children:React.ReactNode}){return <Link to={to} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">{children}<ArrowRight className="size-3.5"/></Link>}
+function Primary({to,children}:{to:string;children:React.ReactNode}){return <Link to={to} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-blue-700">{children}<ArrowRight className="size-4"/></Link>}
+function ArtworkRows({items,kind,limit=6}:{items:AssetRow[];kind:"maker"|"admin";limit?:number}){
+ if(!items.length)return <Empty text={kind==="maker"?"No artwork in this list.":"No versions awaiting release."}/>
+ return <div className="divide-y divide-slate-100">{items.slice(0,limit).map(({asset,version})=><article key={version?version.id:"asset-"+asset.id} className="flex flex-wrap items-center gap-3 px-5 py-4 transition-colors hover:bg-slate-50"><div className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white"><FileImage className="size-5 text-slate-500"/></div><div className="min-w-0 flex-1"><Link to={"/assets/"+asset.id} className="block truncate text-sm font-semibold hover:text-blue-700">{asset.name}</Link><p className="mt-1 truncate text-xs text-slate-500">{asset.campaign.name}{version?" · v"+version.versionNumber:" · No version"}</p></div>{version?<StatusBadge status={version.status}/>:<span className="text-xs text-slate-500">Not uploaded</span>}{kind==="maker"&&(!version||version.status==="REJECTED"||version.status==="DRAFT")?<Action to={version?.status==="REJECTED"?"/assets/"+asset.id:"/upload?assetId="+asset.id}>{version?.status==="REJECTED"?"View feedback":"Upload"}</Action>:<Action to={"/assets/"+asset.id}>Details</Action>}</article>)}</div>
 }
-
-function WorkflowRow({
-  label,
-  value,
-}: {
-  label: string
-  value: number
-}) {
-  return (
-    <div className="flex items-center justify-between border-b border-slate-100 pb-3 last:border-0 last:pb-0">
-      <span className="text-sm text-slate-500">
-        {label}
-      </span>
-
-      <span className="text-sm font-semibold">
-        {value}
-      </span>
-    </div>
-  )
+function StatusDistribution({rows}:{rows:AssetRow[]}){
+ const groups:{label:string;statuses:AssetStatus[];color:string}[]=[{label:"AI screening",statuses:["DRAFT","SCORING"],color:"bg-sky-500"},{label:"In review",statuses:["IN_REVIEW"],color:"bg-blue-600"},{label:"Needs revision",statuses:["REJECTED"],color:"bg-amber-500"},{label:"Approved",statuses:["APPROVED"],color:"bg-violet-500"},{label:"Released",statuses:["RELEASED"],color:"bg-emerald-600"}]
+ const total=rows.filter(x=>x.version).length
+ return <div className="space-y-4 p-5"><p className="text-xs text-slate-500">{total} latest versions · {rows.length-total} without upload</p>{groups.map(g=>{const n=rows.filter(r=>r.version&&g.statuses.includes(r.version.status)).length;return <div key={g.label}><div className="mb-1.5 flex justify-between gap-2 text-xs"><span>{g.label}</span><strong>{n}</strong></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={"h-full rounded-full "+g.color} style={{width:(total?100*n/total:0)+"%"}}/></div></div>})}</div>
+}
+function MakerDashboard({assets,userId}:{assets:BackendAsset[];userId:number}){
+ const items=makerItems(assets,userId), revisions=items.filter(x=>x.version?.status==="REJECTED"), upload=items.filter(x=>!x.version||x.version.status==="DRAFT"),scoring=items.filter(x=>x.version?.status==="SCORING"),review=items.filter(x=>x.version?.status==="IN_REVIEW")
+ return <div className="space-y-6"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><MetricCard title="My artwork" value={String(items.length)} description="Assets created or most recently uploaded by you" icon={FileImage}/><MetricCard title="Needs revision" value={String(revisions.length)} description="Rejected latest versions" icon={AlertCircle}/><MetricCard title="AI processing" value={String(scoring.length)} description="Latest versions being screened" icon={Bot}/><MetricCard title="Waiting for review" value={String(review.length)} description="Latest versions with Checker" icon={Clock3}/></div><div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]"><div className="space-y-5"><Panel title="Your next actions" description="Respond to Checker feedback or upload missing artwork." action={<Action to="/assets">My assets</Action>}><ArtworkRows items={[...revisions,...upload]} kind="maker"/></Panel><Panel title="Recent artwork" description="Track the current version of your own artwork." action={<Action to="/assets">All assets</Action>}><ArtworkRows items={items} kind="maker"/></Panel></div><div className="space-y-5"><Panel title="My artwork progress"><StatusDistribution rows={items}/></Panel><Panel title="How to continue"><div className="space-y-3 p-5 text-sm text-slate-600"><p>1. Create an asset and upload artwork.</p><p>2. AI screening starts automatically.</p><p>3. If rejected, read feedback and upload a corrected version.</p><Primary to="/assets/new">Create asset</Primary></div></Panel></div></div></div>
+}
+function CheckerDashboard({queue}:{queue:ReviewQueueVersion[]}){
+ const urgent=queue.filter(near),flagged=queue.filter(risk),noDeadline=queue.filter(v=>deadlineTime(v.asset.campaign.deadline)===Infinity)
+ const ordered=[...queue].sort((a,b)=>deadlineTime(a.asset.campaign.deadline)===deadlineTime(b.asset.campaign.deadline)?Number(risk(b))-Number(risk(a))||Date.parse(a.createdAt)-Date.parse(b.createdAt):deadlineTime(a.asset.campaign.deadline)<deadlineTime(b.asset.campaign.deadline)?-1:1)
+ return <div className="space-y-6"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><MetricCard title="Pending reviews" value={String(queue.length)} description="Versions returned by your review queue" icon={ClipboardCheck}/><MetricCard title="Urgent / overdue" value={String(urgent.length)} description="Campaign deadline within 24 hours or passed" icon={Clock3}/><MetricCard title="AI flagged" value={String(flagged.length)} description="At least one likely-fail AI check" icon={AlertCircle}/><MetricCard title="No deadline" value={String(noDeadline.length)} description="Pending versions without a campaign deadline" icon={Layers3}/></div><div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]"><Panel title="Your review queue" description="Ordered by campaign deadline, AI flags and age." action={<Action to="/reviews">Full queue</Action>}>{!ordered.length?<Empty text="No artwork currently waiting for your review."/>:<div className="divide-y divide-slate-100">{ordered.slice(0,8).map(v=><article key={v.id} className="space-y-3 px-5 py-4 hover:bg-slate-50"><div className="flex flex-wrap items-center gap-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{v.asset.name} · v{v.versionNumber}</p><p className="mt-1 text-xs text-slate-500">{v.asset.campaign.name} · {dateLabel(v.asset.campaign.deadline)}</p></div>{near(v)&&<span className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">Due soon / overdue</span>}<Action to={"/reviews/"+v.id}>Review</Action></div><div className="grid gap-2 sm:grid-cols-3">{v.aiCheckResults.map(c=><div key={c.id} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><p className="text-[10px] font-medium text-slate-500">{c.checkType.replaceAll("_"," ")}</p><p className={"mt-1 text-sm font-semibold "+(c.score<=30?"text-red-700":c.score<=70?"text-amber-700":"text-emerald-700")}>{c.score}/100</p></div>)}</div></article>)}</div>}</Panel><div className="space-y-5"><Panel title="Review priorities"><div className="space-y-4 p-5 text-sm"><div className="flex justify-between"><span>Due within 24h or overdue</span><strong>{urgent.length}</strong></div><div className="flex justify-between"><span>Likely-fail AI checks</span><strong>{flagged.length}</strong></div><div className="flex justify-between"><span>No deadline set</span><strong>{noDeadline.length}</strong></div></div></Panel><Panel title="Decision guidelines"><div className="space-y-3 p-5 text-sm text-slate-600"><p>Inspect artwork against the three compliance sources.</p><p>Accept AI or override with a documented reason.</p><p>Approve or reject as a human Checker. AI is advisory only.</p></div></Panel></div></div></div>
+}
+function AdminDashboard({assets,campaigns}:{assets:BackendAsset[];campaigns:BackendCampaign[]}){
+ const latest=assets.map(asset=>({asset,version:latestVersion(asset)})),approved=releaseItems(assets,"APPROVED"),released=releaseItems(assets,"RELEASED"),pending=latest.filter(r=>r.version?.status==="IN_REVIEW").length
+ return <div className="space-y-6"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><MetricCard title="Active campaigns" value={String(campaigns.length)} description="Campaigns you can administer" icon={FolderKanban}/><MetricCard title="Awaiting release" value={String(approved.length)} description="Approved versions not yet released" icon={Rocket}/><MetricCard title="Pending review" value={String(pending)} description="Latest versions waiting for a Checker" icon={ClipboardCheck}/><MetricCard title="Released versions" value={String(released.length)} description="All released versions in selected campaigns" icon={FileCheck2}/></div><div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]"><div className="space-y-5"><Panel title="Ready for release" description="Only Checker-approved versions appear here." action={<Action to="/admin/releases">Release queue</Action>}><ArtworkRows items={approved} kind="admin"/></Panel><Panel title="Campaign progress" description="Latest artwork status by managed campaign." action={<Action to="/campaigns">Campaigns</Action>}>{!campaigns.length?<Empty text="No active campaigns to administer."/>:<div className="divide-y divide-slate-100">{campaigns.slice(0,8).map(c=>{const rows=latest.filter(r=>r.asset.campaignId===c.id),done=rows.filter(r=>r.version?.status==="RELEASED").length;return <article key={c.id} className="px-5 py-4"><div className="flex justify-between gap-3"><div className="min-w-0"><Link to={"/campaigns/"+c.id} className="block truncate text-sm font-semibold hover:text-blue-700">{c.name}</Link><p className="mt-1 text-xs text-slate-500">{done}/{rows.length} artwork latest versions released · {dateLabel(c.deadline)}</p></div><Action to={"/campaigns/"+c.id}>Manage</Action></div><div className="mt-3 h-2 rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{width:(rows.length?100*done/rows.length:0)+"%"}}/></div></article>})}</div>}</Panel></div><div className="space-y-5"><Panel title="Workflow distribution"><StatusDistribution rows={latest}/></Panel><Panel title="Governance tools"><div className="grid gap-2 p-5"><Action to="/admin/compliance">Compliance documents</Action><Action to="/admin/evaluation">AI evaluation</Action><Action to="/admin/audit">Audit log</Action></div></Panel></div></div></div>
+}
+export function DashboardPage(){
+ const {user,roles,hasCampaignRole}=useAuth()
+ const [requestedRole,setRequestedRole]=useState<CampaignRole|null>(null)
+ const [campaignId,setCampaignId]=useState(0)
+ const [assets,setAssets]=useState<BackendAsset[]>([]),[campaigns,setCampaigns]=useState<BackendCampaign[]>([]),[queue,setQueue]=useState<ReviewQueueVersion[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("")
+ const allowed=roleOrder.filter(r=>roles.includes(r))
+ const role=requestedRole&&allowed.includes(requestedRole)?requestedRole:allowed[0]
+ const userId=user?.id
+ const load=useCallback(async(isLive:()=>boolean)=>{setLoading(true);setError("");try{if(!role){if(isLive()){setAssets([]);setCampaigns([]);setQueue([])}return}const [cs,as,qs]=await Promise.all([getCampaigns(),role==="CHECKER"?Promise.resolve([]):getAssets(),role==="CHECKER"?getReviewQueue():Promise.resolve([])]);if(isLive()){setCampaigns(cs);setAssets(as);setQueue(qs)}}catch(e){if(isLive()){setError(e instanceof Error?e.message:"Unable to load workspace.");setAssets([]);setCampaigns([]);setQueue([])}}finally{if(isLive())setLoading(false)}},[role,userId])
+ const [refresh,setRefresh]=useState(0)
+ useEffect(()=>{let live=true;void load(()=>live);return()=>{live=false}},[load,refresh])
+ const eligible=useMemo(()=>role?roleCampaigns(campaigns,role,hasCampaignRole):[],[campaigns,role,hasCampaignRole])
+ const activeId=eligible.some(c=>c.id===campaignId)?campaignId:0
+ const selected=eligible.filter(c=>!activeId||c.id===activeId)
+ const ids=new Set(selected.map(c=>c.id))
+ const scopedAssets=assets.filter(a=>ids.has(a.campaignId)&&!a.campaign.archivedAt)
+ const scopedQueue=reviewItems(queue,ids,userId??0)
+ return <div className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6 lg:p-8"><header className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm font-medium text-blue-600">{role?roleNames[role]+" workspace":"Compliance workspace"}</p><h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{role?titles[role]:"Welcome"}</h2><p className="mt-2 text-sm text-slate-500">{role?descriptions[role]:"Join a campaign to receive a workspace."}</p></div><div className="flex flex-wrap items-center gap-2"><Button variant="outline" className="rounded-xl bg-white" disabled={loading} onClick={()=>setRefresh(v=>v+1)}>{loading?<Loader2 className="size-4 animate-spin"/>:<RefreshCw className="size-4"/>}Refresh</Button>{role==="MAKER"&&<Primary to="/upload"><Upload className="size-4"/>Upload artwork</Primary>}{role==="CHECKER"&&<Primary to="/reviews">Open review queue</Primary>}{role==="ADMIN"&&<Primary to="/admin/releases">Open release queue</Primary>}</div></header><div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"><div className="flex flex-wrap items-center gap-2">{allowed.length>1?<><span className="px-2 text-xs text-slate-500">Workspace</span>{allowed.map(r=><button key={r} type="button" aria-pressed={role===r} onClick={()=>{setRequestedRole(r);setCampaignId(0);setLoading(true)}} className={"rounded-lg px-3 py-2 text-sm font-medium "+(role===r?"bg-blue-50 text-blue-700":"text-slate-600 hover:bg-slate-50")}>{roleNames[r]}</button>)}</>:<span className="px-2 text-sm font-medium text-slate-600">{role?roleNames[role]:"Member"} · {user?.email}</span>}</div>{role&&<label className="flex flex-wrap items-center gap-2 text-xs text-slate-500">Campaign<select aria-label="Filter dashboard by campaign" className="max-w-[240px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800" value={activeId} onChange={e=>setCampaignId(Number(e.target.value))}><option value={0}>All eligible campaigns</option>{eligible.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>{error?<div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error} <button className="ml-2 underline" onClick={()=>setRefresh(v=>v+1)}>Retry</button></div>:loading?<div role="status" className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500"><Loader2 className="size-4 animate-spin"/>Loading workspace…</div>:!role?<Panel title="No campaign role"><Empty text="Ask a campaign owner to add you as a Maker, Checker or Admin."/></Panel>:<div className="bca-reveal" key={role}>{role==="MAKER"&&<MakerDashboard assets={scopedAssets} userId={userId??0}/>}{role==="CHECKER"&&<CheckerDashboard queue={scopedQueue}/>}{role==="ADMIN"&&<AdminDashboard assets={scopedAssets} campaigns={selected}/>}</div>}</div>
 }

@@ -1,3 +1,4 @@
+import {useAuth} from "@/context/AuthContext"
 import { ReleaseEvidenceActions } from "@/components/final/ReleaseEvidenceActions"
 import {
   useCallback,
@@ -83,6 +84,7 @@ function collectVersions(
 }
 
 export function AdminReleasePage() {
+  const {canAdminCampaign}=useAuth()
   const navigate =
     useNavigate()
 
@@ -151,7 +153,7 @@ export function AdminReleasePage() {
           setError(null)
 
           setAssets(
-            await getAssets(),
+            (await getAssets()).filter(a=>canAdminCampaign(a.campaignId)&&!a.campaign.archivedAt),
           )
         } catch (err) {
           setError(
@@ -163,7 +165,7 @@ export function AdminReleasePage() {
           setLoading(false)
         }
       },
-      [],
+      [canAdminCampaign],
     )
 
   useEffect(() => {
