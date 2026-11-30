@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/card"
 
 import {
-  useAuth,
+  useAuth, WORDPRESS_SSO_ENABLED, wordpressLoginUrl,
 } from "@/context/AuthContext"
 
 export function LoginPage() {
@@ -32,7 +32,7 @@ export function LoginPage() {
   const {
     user,
     loading,
-    login,
+    login, refreshSession, sessionError,
   } =
     useAuth()
 
@@ -106,6 +106,23 @@ export function LoginPage() {
         to={destination}
         replace
       />
+    )
+  }
+
+  if (WORDPRESS_SSO_ENABLED) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6">
+        <Card className="w-full max-w-md border-slate-200 shadow-sm">
+          <CardContent className="space-y-4 p-7">
+            <div className="flex size-12 items-center justify-center rounded-xl bg-blue-600"><ShieldCheck className="size-6 text-white" /></div>
+            <h1 className="text-2xl font-semibold tracking-tight">Reconnect your session</h1>
+            <p className="text-sm leading-6 text-slate-600">Brand Compliance uses your WordPress account. No separate password is required.</p>
+            {sessionError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Your application session could not be connected. Try reconnecting or sign in again.</p>}
+            <Button className="w-full" onClick={() => void refreshSession()}>Retry connection</Button>
+            <a className="block rounded-lg border border-slate-200 px-4 py-2 text-center text-sm font-medium text-blue-700 hover:bg-blue-50" href={wordpressLoginUrl()}>Return to WordPress sign-in</a>
+          </CardContent>
+        </Card>
+      </main>
     )
   }
 

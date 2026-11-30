@@ -4,6 +4,7 @@ import {
   FileCheck2,
   FileClock,
   FolderKanban,
+  Workflow,
   LayoutDashboard,
   LogOut,
   Rocket,
@@ -65,7 +66,6 @@ export function AppSidebar({
     isOwner
 
   const navigation = [
-    { name: "Enterprise Workspace", icon: LayoutDashboard, path: "/enterprise" },
     {
       name:
         "Overview",
@@ -92,6 +92,8 @@ export function AppSidebar({
       path:
         "/assets",
     },
+
+    { name: "Workflow & insights", icon: Workflow, path: "/enterprise" },
 
     ...(canReview
       ? [

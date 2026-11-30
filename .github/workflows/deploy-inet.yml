@@ -12,9 +12,13 @@ on:
       mode:
         description: 'Verify SSH without changes, or deploy frontend'
         type: choice
-        options: [verify, deploy]
+        options: [verify, deploy, rollback]
         default: verify
         required: true
+      backup_id:
+        description: 'Backup release ID for rollback (for example 46443847549-1)'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -64,6 +68,7 @@ jobs:
       INET_DEPLOY_PATH: ${{ secrets.INET_DEPLOY_PATH }}
       INET_SSH_KEY: ${{ secrets.INET_SSH_KEY }}
       INET_KNOWN_HOSTS: ${{ secrets.INET_KNOWN_HOSTS }}
+      BACKUP_ID: ${{ inputs.backup_id }}
       DEPLOY_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'deploy' }}
     steps:
       - uses: actions/download-artifact@v4
@@ -98,6 +103,25 @@ jobs:
           command -v mktemp >/dev/null
           echo "SSH authentication, existing plugin and deployment path verified."
           VERIFY
+          if [[ "$DEPLOY_MODE" == rollback ]]; then
+            [[ "$BACKUP_ID" =~ ^[0-9]+-[0-9]+$ ]]
+            ssh "${ssh_opts[@]}" "$remote" "bash -s -- '$INET_DEPLOY_PATH' '$BACKUP_ID' '${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}'" <<'ROLLBACK'
+          set -euo pipefail
+          target="$1"
+          store="$HOME/.bca-deploy"
+          previous="$store/dist-$2"
+          current="$store/dist-$3"
+          [[ -f "$previous/index.html" && -d "$previous/assets" && ! -e "$current" ]]
+          mv -- "$target/dist" "$current"
+          if ! cp -a -- "$previous" "$target/dist"; then
+            rm -rf -- "$target/dist"
+            mv -- "$current" "$target/dist"
+            exit 1
+          fi
+          echo "Requested frontend backup restored; current release retained."
+          ROLLBACK
+            exit 0
+          fi
           if [[ "$DEPLOY_MODE" != deploy ]]; then
             echo "Verification only; no website files changed."
             exit 0

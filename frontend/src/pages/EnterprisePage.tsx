@@ -1,5 +1,7 @@
 import {useCallback,useEffect,useState} from "react"
 import {Link,useSearchParams} from "react-router-dom"
+import {useAuth} from "@/context/AuthContext"
+import {StatusBadge} from "@/components/dashboard/StatusBadge"
 import {enterprise,workflowStatuses} from "@/services/enterprise-api"
 import type {Campaign,Overview,Asset,Status} from "@/services/enterprise-api"
 import {ReviewStudio} from "@/components/enterprise/ReviewStudio"
@@ -7,7 +9,7 @@ import {printReport,downloadCsv} from "@/components/enterprise/report"
 import "./enterprise.css"
 
 const labels:Record<Status,string>={DRAFT:"Draft",SCORING:"AI scoring",IN_REVIEW:"In review",APPROVED:"Approved",REJECTED:"Rejected",RELEASED:"Released"}
-const tabs=["Analytics","Workflow","AI governance","Policy impact","Notifications","Reports"] as const
+const tabs=["Workflow","Analytics","AI governance","Policy impact","Notifications","Reports"] as const
 type Tab=typeof tabs[number]
 const date=(value:string|null)=>value?new Date(value).toLocaleString():"Not set"
 const number=(n:number|null)=>n===null?"—":n.toLocaleString()
@@ -15,10 +17,11 @@ const message=(e:unknown)=>e instanceof Error?e.message:"Request failed"
 
 export function EnterprisePage(){
   const [params,setParams]=useSearchParams()
+  const {user,hasCampaignRole}=useAuth()
   const [campaigns,setCampaigns]=useState<Campaign[]>([])
   const [campaign,setCampaign]=useState(0)
   const [page,setPage]=useState(1)
-  const [tab,setTab]=useState<Tab>("Analytics")
+  const [tab,setTab]=useState<Tab>("Workflow")
   const [data,setData]=useState<Overview|null>(null)
   const [loading,setLoading]=useState(true)
   const [busy,setBusy]=useState(false)
@@ -26,6 +29,8 @@ export function EnterprisePage(){
   const [refresh,setRefresh]=useState(0)
   const [filter,setFilter]=useState("")
   const [onlyChanged,setOnlyChanged]=useState(false)
+  const [stage,setStage]=useState<"all"|"maker"|"checker"|"admin">("all")
+  const [mine,setMine]=useState(false)
   const studioId=Number(params.get("version"))
   useEffect(()=>{let live=true;enterprise.campaigns().then(rows=>{if(live){setCampaigns(rows);setCampaign(rows.find(c=>!c.archivedAt)?.id??rows[0]?.id??0);setLoading(false)}}).catch(e=>{if(live){setError(message(e));setLoading(false)}});return()=>{live=false}},[])
   useEffect(()=>{if(!campaign)return;let live=true;setLoading(true);setData(null);setError("");enterprise.overview(campaign,page).then(d=>{if(live)setData(d)}).catch(e=>{if(live)setError(message(e))}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[campaign,page,refresh])
@@ -33,12 +38,27 @@ export function EnterprisePage(){
   async function act(fn:()=>Promise<unknown>){setBusy(true);setError("");try{await fn();reload()}catch(e){setError(message(e))}finally{setBusy(false)}}
   if(Number.isInteger(studioId)&&studioId>0)return <ReviewStudio key={studioId} id={studioId} onBack={()=>setParams({})}/>
   const visible=data?.assets.filter(a=>a.name.toLowerCase().includes(filter.toLowerCase()))??[]
+  const canMake=hasCampaignRole(campaign,"MAKER")
+  const canCheck=hasCampaignRole(campaign,"CHECKER")
+  const canRelease=hasCampaignRole(campaign,"ADMIN")
+  const archived=Boolean(data?.campaign.archivedAt)
+  const roles=[canMake?"Maker":null,canCheck?"Checker":null,canRelease?"Admin":null].filter(Boolean)
+  const steps=[
+    {key:"maker" as const,title:"Maker",subtitle:"Prepare & submit",description:"Create an asset, upload artwork and submit a new version after a rejection.",statuses:["DRAFT","REJECTED","SCORING"],allowed:canMake},
+    {key:"checker" as const,title:"Checker",subtitle:"Review & decide",description:"Inspect AI findings, annotate artwork and approve or reject with a reason.",statuses:["IN_REVIEW"],allowed:canCheck},
+    {key:"admin" as const,title:"Admin",subtitle:"Release & govern",description:"Release approved versions and manage compliance records.",statuses:["APPROVED","RELEASED"],allowed:canRelease},
+  ]
+  function stageFor(a:Asset){return !a.latest||["DRAFT","REJECTED","SCORING"].includes(a.latest.status)?"maker":a.latest.status==="IN_REVIEW"?"checker":"admin"}
+  function actionable(a:Asset){if(archived)return false;const v=a.latest;if(!v)return canMake;return (canMake&&["DRAFT","REJECTED"].includes(v.status))||(canCheck&&v.status==="IN_REVIEW"&&v.uploadedById!==user?.id&&(v.assignedCheckerId===null||v.assignedCheckerId===user?.id))||(canRelease&&v.status==="APPROVED")}
+  const filtered=visible.filter(a=>(stage==="all"||stageFor(a)===stage)&&(!mine||actionable(a)))
+  function nextAction(a:Asset){const v=a.latest;if(archived)return {label:"View asset",to:"/assets/"+a.id};if(!v||v.status==="DRAFT"||v.status==="REJECTED")return {label:canMake?"Open asset / upload":"View asset",to:"/assets/"+a.id};if(v.status==="IN_REVIEW"&&actionable(a)&&canCheck)return {label:"Review decision",to:"/reviews/"+v.id};if(v.status==="APPROVED"&&canRelease)return {label:"Release queue",to:"/admin/releases"};return {label:"View asset",to:"/assets/"+a.id}}
+
   const choose=(asset:Asset)=>{if(asset.latest)setParams({version:String(asset.latest.id)})}
   const summaryRows=data?Object.entries(data.statusCounts).map(([key,count])=>[labels[key as Status],String(count)]):[]
   return <main className="ent-workspace">
-    <header className="ent-header"><div><p className="ent-eyebrow">Compliance operations</p><h1>Enterprise workspace</h1><p>Campaign insights, governance and review controls.</p></div><button onClick={reload} disabled={loading||busy}>Refresh</button></header>
-    <div className="ent-toolbar"><label>Campaign<select value={campaign} onChange={e=>{setCampaign(Number(e.target.value));setPage(1);setFilter("")}}>{!campaigns.length&&<option value={0}>No accessible campaigns</option>}{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}{c.archivedAt?" (archived)":""}</option>)}</select></label>{data&&<span className="ent-muted">{data.campaign.archivedAt?"Archived · read only":"Active"} · Deadline: {date(data.campaign.deadline)}</span>}</div>
-    <nav className="ent-tabs" aria-label="Enterprise sections">{tabs.map(t=><button key={t} aria-current={tab===t?"page":undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+    <header className="ent-header"><div><p className="ent-eyebrow">Compliance workspace</p><h1>Workflow &amp; insights</h1><p className="ent-muted">Follow your campaign from submission to final release.</p></div><button onClick={reload} disabled={loading||busy}>Refresh</button></header>
+    <div className="ent-toolbar"><label>Campaign<select value={campaign} onChange={e=>{setCampaign(Number(e.target.value));setPage(1);setFilter("");setStage("all");setMine(false)}}>{!campaigns.length&&<option value={0}>No accessible campaigns</option>}{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}{c.archivedAt?" (archived)":""}</option>)}</select></label>{data&&<span className="ent-muted">{data.campaign.archivedAt?"Archived · read only":"Active"} · Deadline: {date(data.campaign.deadline)}</span>}</div>
+    <nav className="ent-tabs" aria-label="Workspace sections"><button aria-current={tab==="Workflow"?"page":undefined} onClick={()=>setTab("Workflow")}>Workflow</button><span className="ent-nav-label">Insights &amp; tools</span>{tabs.filter(t=>t!=="Workflow").map(t=><button key={t} aria-current={tab===t?"page":undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     {error&&<p role="alert" className="ent-error">{error}</p>}
     {loading&&<p role="status" className="ent-panel">Loading campaign data…</p>}
     {!loading&&!data&&!error&&<p className="ent-panel">Create or join a campaign to see operational insights.</p>}
@@ -49,10 +69,14 @@ export function EnterprisePage(){
       <section className="ent-panel"><h2>Mean AI score by check</h2>{data.byCategory.length===0?<p>No scored checks.</p>:data.byCategory.map(c=><div className="ent-bar" key={c.type}><span>{c.type.replaceAll("_"," ")}</span><progress max={100} value={c.average??0}/><b>{c.average?.toFixed(1)??"—"} ({c.count})</b></div>)}<p className="ent-muted">Scores are advisory, not regulatory decisions.</p></section>
     </>}
     {tab==="Workflow"&&<>
-      <div className="ent-toolbar"><label>Filter assets on this page<input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Search asset"/></label><span>Latest version per asset · page {page}</span></div>
-      <div className="ent-board">{workflowStatuses.map(s=><section key={s} className="ent-lane"><h2>{labels[s]} <small>{visible.filter(a=>a.latest?.status===s).length}</small></h2>{visible.filter(a=>a.latest?.status===s).map(a=><article className="ent-task" key={a.id}><Link to={"/assets/"+a.id}>{a.name}</Link><p>v{a.latest?.versionNumber} · {date(a.latest?.updatedAt??null)}</p><button onClick={()=>choose(a)}>Open studio</button>{s==="IN_REVIEW"&&data.campaign.canAssign&&a.latest&&<label>Assigned Checker<select disabled={busy} value={a.latest.assignedCheckerId??""} onChange={e=>void act(()=>enterprise.assign(a.latest!.id,e.target.value?Number(e.target.value):null))}><option value="">Unassigned</option>{data.checkers.filter(c=>c.id!==a.latest?.uploadedById).map(c=><option key={c.id} value={c.id}>{c.name??c.email}</option>)}</select></label>}{a.latest?.assignedChecker&&<p>Assigned: {a.latest.assignedChecker.name??a.latest.assignedChecker.email}</p>}</article>)}</section>)}</div>
-      {visible.filter(a=>!a.latest).length>0&&<section className="ent-panel"><h2>Awaiting first upload</h2>{visible.filter(a=>!a.latest).map(a=><p key={a.id}><Link to={"/assets/"+a.id}>{a.name}</Link></p>)}</section>}
-      <p className="ent-muted">Workflow transitions remain controlled by the original Maker–Checker–Admin actions.</p>
+      <section className="ent-panel ent-flow-panel"><div className="ent-section-heading"><div><h2>Campaign workflow</h2><p className="ent-muted">Three roles, one approval process. AI scoring supports the Checker; it does not approve artwork.</p></div><span className="ent-role-label">{roles.length?"Your role: "+roles.join(" · "):"Campaign member"}</span></div>
+      <div className="ent-flow">{steps.map((s,i)=><button className="ent-step" key={s.key} aria-pressed={stage===s.key} onClick={()=>setStage(stage===s.key?"all":s.key)}><span className="ent-step-number">{i+1}</span><span><strong>{s.title}</strong><b>{s.subtitle}</b><small>{s.description}</small>{s.allowed&&<span className="ent-role-marker">Your role</span>}</span></button>)}</div>
+      <p className="ent-flow-note">If rejected, the Maker uploads a corrected version. Only approved artwork moves to Admin for release.</p></section>
+      <section className="ent-panel ent-queue"><div className="ent-section-heading"><div><h2>Artwork queue</h2><p className="ent-muted">Latest version per asset · page {page} · {filtered.length} shown</p></div>{canMake&&!archived&&<Link className="ent-primary" to="/assets/new">Create asset</Link>}</div>
+      <div className="ent-toolbar"><label>Search artwork<input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Search by name"/></label><label>Stage<select value={stage} onChange={e=>setStage(e.target.value as typeof stage)}><option value="all">All stages</option>{steps.map(s=><option key={s.key} value={s.key}>{s.title}</option>)}</select></label><label className="ent-check"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/> My actionable items</label></div>
+      {!filtered.length&&<div className="ent-empty"><strong>No artwork matches this view</strong><p>Change filters or create an asset if you have Maker permission.</p><button onClick={()=>{setFilter("");setStage("all");setMine(false)}}>Clear filters</button></div>}
+      {filtered.map(a=>{const v=a.latest;const action=nextAction(a);return <article className="ent-queue-row" key={a.id}><div className="ent-queue-name"><Link to={"/assets/"+a.id}>{a.name}</Link><p>{v?"v"+v.versionNumber+" · "+date(v.updatedAt):"Awaiting first upload"}</p></div><div className="ent-queue-status">{v?<StatusBadge status={v.status}/>:<span className="ent-muted">No version</span>}<small>{steps.find(s=>s.key===stageFor(a))?.title} stage</small>{v?.status==="SCORING"&&<small>AI processing · wait</small>}</div><div className="ent-queue-assignment">{v?.status==="IN_REVIEW"&&data.campaign.canAssign&&<label>Assigned Checker<select disabled={busy} value={v.assignedCheckerId??""} onChange={ev=>void act(()=>enterprise.assign(v.id,ev.target.value?Number(ev.target.value):null))}><option value="">Unassigned</option>{data.checkers.filter(c=>c.id!==v.uploadedById).map(c=><option key={c.id} value={c.id}>{c.name??c.email}</option>)}</select></label>}{v?.assignedChecker&&<small>{v.assignedChecker.name??v.assignedChecker.email}</small>}</div><div className="ent-queue-actions"><Link className={actionable(a)?"ent-primary":"ent-secondary"} to={action.to}>{action.label}</Link>{v&&<button onClick={()=>choose(a)}>{v.status==="RELEASED"?"Release evidence":"Visual studio"}</button>}</div></article>})}
+      </section>
     </>}
     {tab==="AI governance"&&<>
       <div className="ent-kpis">{[["Human-reviewed checks",data.reviewedChecks],["Overrides",data.overrides],["Override rate",data.overrideRate===null?"—":data.overrideRate+"%"],["Completed jobs",data.completedJobs]].map(([l,v])=><div className="ent-panel" key={l}><p>{l}</p><strong>{v}</strong></div>)}</div>
