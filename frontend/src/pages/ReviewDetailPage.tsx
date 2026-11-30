@@ -1076,11 +1076,7 @@ function ReviewCheck({
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
           AI reason
         </p>
-        <p className="mt-2 text-sm leading-6 text-slate-700">
-          {
-            result.reason
-          }
-        </p>
+        <p className="mt-2 text-sm leading-6 text-slate-700 whitespace-pre-line break-words">{result.reason}</p>
       </div>
 
       <ReviewEvidenceBlock result={result} />
