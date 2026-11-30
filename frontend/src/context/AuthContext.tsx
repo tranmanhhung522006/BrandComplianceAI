@@ -16,8 +16,15 @@ const APP_BASE =
   import.meta.env.VITE_APP_BASE ??
   "/"
 
-const WORDPRESS_SSO_ENABLED =
-  APP_BASE !== "/"
+export const WORDPRESS_SSO_ENABLED =
+  APP_BASE !== "/" || Boolean(getWordPressAuthNonce())
+
+export function wordpressLoginUrl() {
+  const login = new URL('/wp-login.php', window.location.origin)
+  login.searchParams.set('redirect_to', new URL(APP_BASE.replace(/\/$/, '') + '/', window.location.origin).href)
+  login.searchParams.set('reauth', '1')
+  return login.href
+}
 
 /**
  * WordPress renders this nonce server-side into the app shell.
@@ -69,6 +76,7 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null
   loading: boolean
+  sessionError: string | null
   roles: CampaignRole[]
 
   hasRole: (
@@ -148,6 +156,8 @@ export function AuthProvider({
     setLoading,
   ] =
     useState(true)
+
+  const [sessionError, setSessionError] = useState<string | null>(null)
 
   const loadCurrentUser =
     useCallback(
@@ -236,9 +246,8 @@ export function AuthProvider({
   const refreshSession =
     useCallback(
       async () => {
-        setLoading(
-          true,
-        )
+        setLoading(true)
+        setSessionError(null)
 
         try {
           const existingUser =
@@ -257,9 +266,8 @@ export function AuthProvider({
           const exchanged =
             await exchangeWordPressSession()
 
-          if (
-            !exchanged
-          ) {
+          if (!exchanged) {
+            if (WORDPRESS_SSO_ENABLED) setSessionError('Your WordPress session has expired or could not be connected.')
             setUser(
               null,
             )
@@ -270,18 +278,16 @@ export function AuthProvider({
           const wordpressUser =
             await loadCurrentUser()
 
-          setUser(
-            wordpressUser,
-          )
+          setUser(wordpressUser)
+          if (!wordpressUser) setSessionError('The application session was not established. Please reconnect through WordPress.')
         } catch (error) {
           console.error(
             "Failed to refresh authentication session:",
             error,
           )
 
-          setUser(
-            null,
-          )
+          setSessionError(error instanceof Error ? error.message : 'Could not connect the session')
+          setUser(null)
         } finally {
           setLoading(
             false,
@@ -465,6 +471,7 @@ export function AuthProvider({
         email: string,
         password: string,
       ) => {
+        if (WORDPRESS_SSO_ENABLED) throw new Error('Sign in through WordPress.')
         const response =
           await fetch(
             `${API_URL}/auth/login`,
@@ -604,6 +611,7 @@ export function AuthProvider({
       () => ({
         user,
         loading,
+        sessionError,
         roles,
         hasRole,
         hasCampaignRole,
@@ -617,6 +625,7 @@ export function AuthProvider({
       [
         user,
         loading,
+        sessionError,
         roles,
         hasRole,
         hasCampaignRole,
