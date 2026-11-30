@@ -1,3 +1,4 @@
+import { InlineArtwork } from "@/components/final/InlineArtwork"
 import {
   useEffect,
   useMemo,
@@ -760,8 +761,9 @@ export function ReviewDetailPage() {
         />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="space-y-6">
+      <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="min-w-0 space-y-6">
+          <InlineArtwork key={version.id} versionId={version.id} reviewMode />
           <Card className="border-slate-200 shadow-sm">
             <CardContent className="p-4 sm:p-6">
               {version.mimeType ===

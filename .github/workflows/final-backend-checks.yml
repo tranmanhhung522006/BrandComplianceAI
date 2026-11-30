@@ -1,0 +1,28 @@
+name: Final backend checks
+on:
+  pull_request:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/final-backend-checks.yml']
+  push:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/final-backend-checks.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate --schema prisma/schema.prisma
+      - run: npm run build
+      - run: npx vitest run src/ai/evidence-validation.spec.ts src/enterprise/enterprise.metrics.spec.ts

@@ -1,7 +1,5 @@
 import {
-  Bell,
   Menu,
-  Search,
   Upload,
 } from "lucide-react"
 
@@ -14,9 +12,7 @@ import {
   Button,
 } from "@/components/ui/button"
 
-import {
-  Input,
-} from "@/components/ui/input"
+import { NotificationMenu } from "@/components/final/NotificationMenu"
 
 import {
   useAuth,
@@ -29,6 +25,7 @@ interface AppHeaderProps {
 function getPageTitle(
   pathname: string,
 ) {
+  if (pathname === "/admin/evaluation") return "AI Evaluation"
   if (
     pathname ===
     "/admin/audit"
@@ -182,26 +179,7 @@ export function AppHeader({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        <div className="relative hidden xl:block">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-
-          <Input
-            placeholder="Search..."
-            className="w-[260px] rounded-xl border-slate-200 bg-slate-50 pl-9 shadow-none"
-          />
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="relative rounded-xl"
-          aria-label="Notifications"
-        >
-          <Bell className="size-4" />
-
-          <span className="absolute right-2 top-2 size-1.5 rounded-full bg-red-500" />
-        </Button>
+        <NotificationMenu />
 
         {canUpload && (
           <Button

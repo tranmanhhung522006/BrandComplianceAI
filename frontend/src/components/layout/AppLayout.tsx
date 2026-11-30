@@ -103,7 +103,7 @@ export function AppLayout() {
           }
         />
 
-        <div className="min-w-0">
+        <div className="bca-page min-w-0" key={location.pathname}>
           <Outlet />
         </div>
       </main>

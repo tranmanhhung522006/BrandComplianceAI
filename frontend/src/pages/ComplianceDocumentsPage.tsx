@@ -1,3 +1,4 @@
+import { PolicyImpact } from "@/components/final/PolicyImpact"
 import {
   type ChangeEvent,
   useCallback,
@@ -959,6 +960,7 @@ export function ComplianceDocumentsPage() {
         />
       </section>
 
+      {campaignId && <PolicyImpact key={campaignId} campaignId={Number(campaignId)} />}
       <div className="grid min-w-0 gap-6 xl:grid-cols-[430px_minmax(0,1fr)]">
         <Card className="min-w-0 h-fit border-slate-200 shadow-sm">
           <CardContent className="min-w-0 p-4 sm:p-6">

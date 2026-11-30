@@ -222,9 +222,10 @@ export function ReviewQueuePage() {
     void loadQueue()
   }, [loadQueue])
 
+  const [urgentOnly,setUrgentOnly] = useState(false)
   const orderedVersions =
     useMemo(() => {
-      return [...versions].sort(
+      return versions.filter(v=>!urgentOnly||getDeadlineTime(v)<=Date.now()+86400000).sort(
         (a, b) => {
           const deadlineDifference =
             getDeadlineTime(a) -
@@ -259,7 +260,7 @@ export function ReviewQueuePage() {
           )
         },
       )
-    }, [versions])
+    }, [versions, urgentOnly])
 
   const humanReviewCount =
     useMemo(() => {
@@ -401,6 +402,7 @@ export function ReviewQueuePage() {
         />
       </section>
 
+      <div className="mb-3 flex items-center justify-between gap-3"><label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={urgentOnly} onChange={e=>setUrgentOnly(e.target.checked)}/> Due in 24h or overdue</label><span className="text-xs text-slate-500">{orderedVersions.length} items</span></div>
       <Card className="border-slate-200 shadow-sm">
         <CardContent className="p-0">
           <div className="border-b border-slate-100 px-6 py-5">
@@ -518,9 +520,7 @@ export function ReviewQueuePage() {
                         {deadlineInfo.dateLabel}
                       </span>
 
-                      <span>
-                        Version ID {version.id}
-                      </span>
+                      <span title="Age since last version update; not a contractual SLA">Queue age: {Math.max(0,Math.floor((Date.now()-new Date(version.updatedAt).getTime())/3600000))}h</span>
 
                       <span>
                         {version.aiCheckResults.length} AI checks

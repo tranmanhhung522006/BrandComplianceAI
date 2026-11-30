@@ -206,7 +206,7 @@ export class AiService {
         (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
       promptVersion:
-        '3.0',
+        '3.1',
 
       policySnapshot: result.policySnapshot,
       inputTokens: result.inputTokens,

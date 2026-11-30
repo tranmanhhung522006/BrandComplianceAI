@@ -3,6 +3,9 @@ import {
 } from '@nestjs/common';
 
 import OpenAI from 'openai';
+import { StorageService } from '../storage/storage.service.js';
+import { createHash } from 'node:crypto';
+import { validateEvidence } from './evidence-validation.js';
 
 import {
   zodTextFormat,
@@ -36,6 +39,10 @@ type ComplianceSource = {
   title: string;
   version: string;
   openaiFileId: string;
+  fileUrl?: string | null;
+  fileName?: string | null;
+  mimeType?: string | null;
+  sha256?: string | null;
 };
 
 type CheckResult =
@@ -49,6 +56,7 @@ export class LlmGatewayService {
   constructor(
     private readonly complianceDocuments:
       ComplianceDocumentsService,
+    private readonly storage: StorageService,
   ) {
     const apiKey =
       process.env.OPENAI_API_KEY;
@@ -139,9 +147,19 @@ export class LlmGatewayService {
     );
   }
 
+  private async extractEvidence(source?: ComplianceSource): Promise<string | null> {
+    if (!source?.fileUrl || !/\.(txt|md|markdown)$/i.test(source.fileName ?? '')) return null;
+    try {
+      const buffer = await this.storage.read(source.fileUrl);
+      if (buffer.length > 2_000_000 || (source.sha256 && createHash('sha256').update(buffer).digest('hex') !== source.sha256)) return null;
+      return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch { return null; }
+  }
+
   private normalizeCheck(
     check: CheckResult,
     source?: ComplianceSource,
+    sourceText: string | null = null,
   ): CheckResult {
     const reason =
       this.cleanText(
@@ -196,31 +214,14 @@ export class LlmGatewayService {
      * If the model cannot provide a usable source quote,
      * the application downgrades it to the human-review band.
      */
-    if (
-      score <=
-        30 &&
-      !this.hasReliableQuote(
-        sourceQuote,
-      )
-    ) {
-      score =
-        50;
-
-      sourceQuote =
-        '';
-
-      uncertainty =
-        [
-          uncertainty,
-          'The model did not provide reliable source evidence for a fail result, so the result was downgraded to human review.',
-        ]
-          .filter(
-            Boolean,
-          )
-          .join(
-            ' ',
-          );
+    const validated = validateEvidence(score, this.hasReliableQuote(sourceQuote) ? sourceQuote : '', sourceText);
+    if (!validated.verified) {
+      uncertainty = [uncertainty, sourceText === null
+        ? 'Source text could not be independently extracted; verify the evidence manually.'
+        : 'The proposed quotation was not found in the source text; verify manually.'].filter(Boolean).join(' ');
     }
+    score = validated.score;
+    sourceQuote = validated.quote;
 
     return {
       score,
@@ -402,6 +403,7 @@ Do not make the final approval or rejection decision.`,
           ComplianceDocumentType.MAS_RULES,
       );
 
+    const [foreignText, brandText, masText] = await Promise.all([this.extractEvidence(foreignLogoDocument), this.extractEvidence(brandDocument), this.extractEvidence(masDocument)]);
     const sourceSummary = [
       foreignLogoDocument
         ? `FOREIGN_LOGO_POLICY: ${foreignLogoDocument.title}, version ${foreignLogoDocument.version}`
@@ -625,18 +627,21 @@ or supported by the supplied source.`,
           this.normalizeCheck(
             parsed.foreignLogo,
             foreignLogoDocument,
+            foreignText,
           ),
 
         brandCompliance:
           this.normalizeCheck(
             parsed.brandCompliance,
             brandDocument,
+            brandText,
           ),
 
         masAdvertising:
           this.normalizeCheck(
             parsed.masAdvertising,
             masDocument,
+            masText,
           ),
       };
     } catch (error) {

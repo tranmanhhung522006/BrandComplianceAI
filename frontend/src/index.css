@@ -128,3 +128,14 @@
     @apply font-sans;
     }
 }
+/* Final UI: restrained motion, shared typography and consistent interaction. */
+@keyframes bca-enter { from { opacity: 0; transform: translateY(5px) } to { opacity: 1; transform: translateY(0) } }
+@media (prefers-reduced-motion: no-preference) {
+  .bca-page { animation: bca-enter 180ms ease-out both; }
+  .bca-page button, .bca-page a, .bca-page input, .bca-page select { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease; }
+  .bca-page button:not(:disabled):active { transform: translateY(1px); }
+  .bca-reveal { animation: bca-enter 160ms ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) { .bca-page, .bca-reveal { animation: none!important; } .bca-page *, .bca-reveal * { scroll-behavior:auto!important; transition:none!important; } }
+.bca-page { min-width:0; }
+.bca-page :focus-visible { outline:2px solid #2563eb; outline-offset:3px; }

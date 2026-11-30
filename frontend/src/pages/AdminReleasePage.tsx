@@ -1,3 +1,4 @@
+import { ReleaseEvidenceActions } from "@/components/final/ReleaseEvidenceActions"
 import {
   useCallback,
   useEffect,
@@ -472,6 +473,7 @@ export function AdminReleasePage() {
                       </div>
 
                       <div>
+                        <ReleaseEvidenceActions versionId={item.version.id} />
                         <label
                           htmlFor={`release-note-${item.version.id}`}
                           className="text-xs font-medium text-slate-500"
@@ -633,6 +635,7 @@ export function AdminReleasePage() {
                     </div>
 
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <ReleaseEvidenceActions versionId={item.version.id} released />
                       <StatusBadge
                         status={
                           item.version.status
