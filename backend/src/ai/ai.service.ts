@@ -1,3 +1,4 @@
+import {rubricVersion} from './scoring-rubric.js';
 import { createHash } from 'node:crypto';
 import {
   BadRequestException,
@@ -206,7 +207,7 @@ export class AiService {
         (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
       promptVersion:
-        '3.1',
+        rubricVersion,
 
       policySnapshot: result.policySnapshot,
       inputTokens: result.inputTokens,

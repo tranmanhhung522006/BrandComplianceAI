@@ -427,11 +427,9 @@ export class ScoringService {
 
                     modelName: aiResult.actualModel,
 
-                    modelVersion:
-                      'current',
+                    modelVersion: aiResult.actualModel,
 
-                    promptVersion:
-                      '3.0',
+                    promptVersion: aiResult.promptVersion,
                   },
                 });
 
@@ -506,8 +504,7 @@ export class ScoringService {
           model:
             (process.env.OPENAI_MODEL || 'gpt-5.6-luna'),
 
-          promptVersion:
-            '3.0',
+          promptVersion: aiResult.promptVersion,
 
           resultCount:
             result.checks.length,
