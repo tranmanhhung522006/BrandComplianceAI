@@ -2,6 +2,7 @@ import 'dotenv/config'
 
 import { NestFactory } from '@nestjs/core'
 import cookieParser from 'cookie-parser'
+import type { Request, Response, NextFunction } from 'express'
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
 
@@ -54,6 +55,16 @@ async function bootstrap() {
   )
 
   app.use(cookieParser())
+
+  // Authenticated API responses must never be stored by shared caches.
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, max-age=0, must-revalidate')
+    res.setHeader('Surrogate-Control', 'no-store')
+    res.setHeader('Pragma', 'no-cache')
+    res.vary('Cookie')
+    res.vary('Authorization')
+    next()
+  })
 
   const allowedOrigins =
     getAllowedOrigins()

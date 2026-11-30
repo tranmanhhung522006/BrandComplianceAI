@@ -26,6 +26,7 @@ async function request<T>(
     {
       ...options,
       credentials: "include",
+      cache: "no-store",
       headers: {
         "Content-Type": "application/json",
         ...options?.headers,
@@ -300,6 +301,7 @@ export async function uploadComplianceDocument(
       {
         method: "POST",
         credentials: "include",
+      cache: "no-store",
         body: formData,
       },
     )
@@ -372,6 +374,7 @@ export async function uploadAssetVersion(
       {
         method: "POST",
         credentials: "include",
+      cache: "no-store",
         body: formData,
       },
     )
@@ -404,6 +407,7 @@ export async function openAssetVersionFile(
         `${API_BASE_URL}/assets/versions/${versionId}/file`,
         {
           credentials: "include",
+      cache: "no-store",
         },
       )
 

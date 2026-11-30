@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 
@@ -43,8 +44,10 @@ function getWordPressAuthNonce(): string | null {
     ?.content ?? null
 }
 
+let sessionNonce: string | null = null
+
 function wordpressAuthHeaders(): HeadersInit {
-  const nonce = getWordPressAuthNonce()
+  const nonce = sessionNonce ?? getWordPressAuthNonce()
   return nonce
     ? { "X-BCA-WP-Nonce": nonce }
     : {}
@@ -159,6 +162,7 @@ export function AuthProvider({
 
   const [sessionError, setSessionError] = useState<string | null>(null)
 
+  const pendingRefresh = useRef<Promise<void> | null>(null)
   const loadCurrentUser =
     useCallback(
       async () => {
@@ -168,6 +172,7 @@ export function AuthProvider({
             {
               credentials:
                 "include",
+              cache: "no-store",
             },
           )
 
@@ -194,117 +199,69 @@ export function AuthProvider({
       [],
     )
 
-  const exchangeWordPressSession =
-    useCallback(
-      async () => {
-        if (
-          !WORDPRESS_SSO_ENABLED
-        ) {
-          return false
+  const refreshSession = useCallback((): Promise<void> => {
+    if (pendingRefresh.current) return pendingRefresh.current
+    setLoading(true)
+    setUser(null)
+    setSessionError(null)
+    const run = (async () => {
+      try {
+        if (!WORDPRESS_SSO_ENABLED) {
+          setUser(await loadCurrentUser())
+          return
         }
-
-        const response =
-          await fetch(
-            `${API_URL}/auth/wordpress/session`,
-            {
-              method:
-                "POST",
-
-              headers: wordpressAuthHeaders(),
-
-              credentials:
-                "include",
-            },
-          )
-
-        if (
-          response.status ===
-          401
-        ) {
-          return false
+        // Always establish the current WordPress identity BEFORE trusting a backend cookie.
+        sessionNonce = null
+        const bootstrap = await fetch(`${API_URL}/auth/wordpress/bootstrap`, {
+          credentials: "include", cache: "no-store",
+        })
+        if (!bootstrap.ok) throw new Error("WordPress session unavailable (" + bootstrap.status + ")")
+        const identity = await bootstrap.json() as { nonce?: string; email?: string }
+        if (!identity.nonce || !identity.email) throw new Error("Invalid WordPress session response")
+        sessionNonce = identity.nonce
+        const response = await fetch(`${API_URL}/auth/wordpress/session`, {
+          method: "POST", credentials: "include", cache: "no-store", headers: wordpressAuthHeaders(),
+        })
+        if (!response.ok) throw new Error("Could not connect WordPress session (" + response.status + ")")
+        const payload = await response.json() as { user?: AuthUser }
+        const expected = payload.user
+        if (!expected || !Number.isInteger(expected.id) || expected.email?.toLowerCase() !== identity.email.toLowerCase()) {
+          throw new Error("WordPress account mismatch")
         }
-
-        if (!response.ok) {
-          const data =
-            await response
-              .json()
-              .catch(
-                () => null,
-              )
-
-          throw new Error(
-            data?.message ??
-              "Could not connect WordPress session",
-          )
+        const current = await loadCurrentUser()
+        if (!current || current.id !== expected.id || current.email?.toLowerCase() !== identity.email.toLowerCase()) {
+          throw new Error("Application account mismatch; reconnect through WordPress")
         }
-
-        return true
-      },
-      [],
-    )
-
-  const refreshSession =
-    useCallback(
-      async () => {
-        setLoading(true)
-        setSessionError(null)
-
-        try {
-          const existingUser =
-            await loadCurrentUser()
-
-          if (
-            existingUser
-          ) {
-            setUser(
-              existingUser,
-            )
-
-            return
-          }
-
-          const exchanged =
-            await exchangeWordPressSession()
-
-          if (!exchanged) {
-            if (WORDPRESS_SSO_ENABLED) setSessionError('Your WordPress session has expired or could not be connected.')
-            setUser(
-              null,
-            )
-
-            return
-          }
-
-          const wordpressUser =
-            await loadCurrentUser()
-
-          setUser(wordpressUser)
-          if (!wordpressUser) setSessionError('The application session was not established. Please reconnect through WordPress.')
-        } catch (error) {
-          console.error(
-            "Failed to refresh authentication session:",
-            error,
-          )
-
-          setSessionError(error instanceof Error ? error.message : 'Could not connect the session')
-          setUser(null)
-        } finally {
-          setLoading(
-            false,
-          )
-        }
-      },
-      [
-        exchangeWordPressSession,
-        loadCurrentUser,
-      ],
-    )
+        setUser(current)
+      } catch (error) {
+        sessionNonce = null
+        setUser(null)
+        setSessionError(error instanceof Error ? error.message : "Could not connect the session")
+      } finally {
+        setLoading(false)
+      }
+    })()
+    pendingRefresh.current = run
+    void run.finally(() => { if (pendingRefresh.current === run) pendingRefresh.current = null })
+    return run
+  }, [loadCurrentUser])
 
   useEffect(() => {
     void refreshSession()
-  }, [
-    refreshSession,
-  ])
+    // A tab restored from the browser back/forward cache must not display the previous account.
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted && WORDPRESS_SSO_ENABLED) void refreshSession()
+    }
+    function onVisibility() {
+      if (document.visibilityState === "visible" && WORDPRESS_SSO_ENABLED) void refreshSession()
+    }
+    window.addEventListener("pageshow", onPageShow)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      window.removeEventListener("pageshow", onPageShow)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [refreshSession])
 
   const roles =
     useMemo(
@@ -553,9 +510,8 @@ export function AuthProvider({
               )
             }
 
-            setUser(
-              null,
-            )
+            sessionNonce = null
+            setUser(null)
 
             if (
               data?.loginUrl
