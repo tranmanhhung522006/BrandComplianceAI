@@ -1,3 +1,4 @@
+import {WorkspaceProvider,useWorkspace} from "@/context/WorkspaceContext"
 import {
   useEffect,
   useState,
@@ -11,7 +12,9 @@ import {
 import { AppHeader } from "@/components/layout/AppHeader"
 import { AppSidebar } from "@/components/layout/AppSidebar"
 
-export function AppLayout() {
+export function AppLayout() { return <WorkspaceProvider><WorkspaceLayout/></WorkspaceProvider> }
+function WorkspaceLayout() {
+  const {role}=useWorkspace()
   const location =
     useLocation()
 
@@ -103,7 +106,7 @@ export function AppLayout() {
           }
         />
 
-        <div className="bca-page min-w-0" key={location.pathname}>
+        <div className="bca-page min-w-0" key={location.pathname+":"+role}>
           <Outlet />
         </div>
       </main>

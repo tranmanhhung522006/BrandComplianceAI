@@ -1,3 +1,4 @@
+import {ReviewHistory} from "@/components/final/ReviewHistory"
 import {
   useCallback,
   useEffect,
@@ -174,6 +175,7 @@ export function ReviewQueuePage() {
   const navigate =
     useNavigate()
 
+  const [tab,setTab]=useState<"pending"|"history">("pending")
   const [versions, setVersions] =
     useState<ReviewQueueVersion[]>([])
 
@@ -300,6 +302,9 @@ export function ReviewQueuePage() {
 
   return (
     <div className="mx-auto max-w-[1500px] p-6 lg:p-8">
+      <nav aria-label="Review sections" className="mb-5 flex gap-2 border-b border-slate-200 pb-3">{(["pending","history"] as const).map(t=><button key={t} type="button" aria-pressed={tab===t} onClick={()=>setTab(t)} className={"rounded-lg px-4 py-2 text-sm font-medium "+(tab===t?"bg-blue-50 text-blue-700":"text-slate-600 hover:bg-slate-100")}>{t==="pending"?"Pending":"History"}</button>)}</nav>
+      {tab==="history"?<ReviewHistory/>:<>
+
       <section className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <p className="mb-1 text-sm font-medium text-blue-600">
@@ -568,6 +573,7 @@ export function ReviewQueuePage() {
           )}
         </CardContent>
       </Card>
+      </>}
     </div>
   )
 }

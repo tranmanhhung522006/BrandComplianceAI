@@ -41,6 +41,7 @@ jobs:
           VITE_APP_BASE: /app
         run: |
           npm ci
+          node --experimental-strip-types tests/workspace.test.mjs
           npm run build
           test -s dist/index.html
           test -d dist/assets

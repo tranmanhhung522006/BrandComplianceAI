@@ -1,15 +1,16 @@
+import {useWorkspace} from "@/context/WorkspaceContext"
 import {
   ChevronRight,
   ClipboardCheck,
   FileCheck2,
   FileClock,
   FolderKanban,
-  FlaskConical,
   LayoutDashboard,
   LogOut,
   Rocket,
   ShieldCheck,
   X,
+  Upload,
 } from "lucide-react"
 
 import {
@@ -35,111 +36,22 @@ export function AppSidebar({
 
   const {
     user,
-    roles,
-    hasRole,
     logout,
   } =
     useAuth()
 
+  const {role,available,selectRole}=useWorkspace()
   if (!user) {
     return null
   }
 
-  const isOwner =
-    user.campaignsOwned.length >
-    0
-
-  const canReview =
-    hasRole(
-      "CHECKER",
-    )
-
-  const canRelease =
-    hasRole(
-      "ADMIN",
-    )
-
-  const canManageCompliance =
-    hasRole(
-      "ADMIN",
-    ) ||
-    isOwner
-
   const navigation = [
-    {
-      name:
-        "Overview",
-      icon:
-        LayoutDashboard,
-      path:
-        "/",
-    },
-
-    {
-      name:
-        "Campaigns",
-      icon:
-        FolderKanban,
-      path:
-        "/campaigns",
-    },
-
-    {
-      name:
-        "Assets",
-      icon:
-        FileCheck2,
-      path:
-        "/assets",
-    },
-
-
-    ...(hasRole("MAKER") ? [{name:"Upload artwork",icon:FileCheck2,path:"/upload"}] : []),
-    ...(canReview
-      ? [
-          {
-            name:
-              "Review Queue",
-            icon:
-              ClipboardCheck,
-            path:
-              "/reviews",
-          },
-        ]
-      : []),
-
-    ...(canRelease
-      ? [
-          {
-            name:
-              "Release Queue",
-            icon:
-              Rocket,
-            path:
-              "/admin/releases",
-          },
-        ]
-      : []),
-
-    ...(canManageCompliance
-      ? [
-          {
-            name:
-              "Compliance",
-            icon:
-              ShieldCheck,
-            path:
-              "/admin/compliance",
-          },
-        ]
-      : []),
-
-    ...(canManageCompliance ? [
-      { name: "AI Evaluation", icon: FlaskConical, path: "/admin/evaluation" },
-      { name: "Audit Log", icon: FileClock, path: "/admin/audit" },
-    ] : []),
+    {name:"Overview",icon:LayoutDashboard,path:"/"},
+    {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
+    ...(role==="MAKER"?[{name:"My Assets",icon:FileCheck2,path:"/assets"},{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
+    ...(role==="CHECKER"?[{name:"Reviews",icon:ClipboardCheck,path:"/reviews"}]:[]),
+    ...(role==="ADMIN"?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"}]:[]),
   ]
-
   const displayName =
     user.name?.trim() ||
     user.email
@@ -156,14 +68,7 @@ export function AppSidebar({
       .slice(0, 2)
       .toUpperCase()
 
-  const workspaceLabel =
-    roles.length === 0
-      ? isOwner
-        ? "OWNER WORKSPACE"
-        : "MEMBER WORKSPACE"
-      : roles.length === 1
-        ? `${roles[0]} WORKSPACE`
-        : "MULTI-ROLE WORKSPACE"
+  const workspaceLabel=role?role+" WORKSPACE":"MEMBER WORKSPACE"
 
   async function handleLogout() {
     onMobileClose()
@@ -213,6 +118,7 @@ export function AppSidebar({
           {workspaceLabel}
         </p>
 
+        {available.length>1&&<label className="mb-4 block px-2 text-xs font-medium text-slate-500">Switch workspace<select aria-label="Switch workspace" className="mt-2 w-full rounded-lg border border-slate-200 bg-white p-2.5 text-sm text-slate-800" value={role??""} onChange={e=>{const next=available.find(r=>r===e.target.value);if(next){selectRole(next);onMobileClose()}}}>{available.map(r=><option key={r} value={r}>{r[0]+r.slice(1).toLowerCase()}</option>)}</select></label>}
         <nav className="space-y-1">
           {navigation.map(
             (item) => {
@@ -320,6 +226,7 @@ export function AppSidebar({
         role="dialog"
         aria-modal="true"
         aria-label="Navigation menu"
+        inert={!mobileOpen}
         aria-hidden={
           !mobileOpen
         }

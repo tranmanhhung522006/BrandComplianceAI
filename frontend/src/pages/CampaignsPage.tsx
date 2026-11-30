@@ -1,3 +1,4 @@
+import {useWorkspace} from "@/context/WorkspaceContext"
 import {
   useCallback,
   useEffect,
@@ -37,6 +38,7 @@ import type {
 } from "@/types/dashboard"
 
 export function CampaignsPage() {
+  const {includesCampaign}=useWorkspace()
   const navigate =
     useNavigate()
 
@@ -84,11 +86,11 @@ export function CampaignsPage() {
             ])
 
           setCampaigns(
-            campaignData,
+            campaignData.filter(c=>includesCampaign(c.id)),
           )
 
           setAssets(
-            assetData,
+            assetData.filter(a=>includesCampaign(a.campaignId)),
           )
 
           setHasLoadedOnce(
@@ -110,7 +112,7 @@ export function CampaignsPage() {
         }
       },
       [
-        showArchived,
+        showArchived,includesCampaign,
       ],
     )
 
