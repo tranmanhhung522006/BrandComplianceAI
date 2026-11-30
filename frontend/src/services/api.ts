@@ -449,3 +449,6 @@ export async function openAssetVersionFile(
     throw error
   }
 }
+
+export interface MyReviewHistoryItem {id:number;decision:"APPROVED"|"REJECTED";comment:string|null;createdAt:string;assetVersion:{id:number;versionNumber:number;asset:{id:number;name:string;campaign:{id:number;name:string}}}}
+export function getMyReviewHistory(){return request<MyReviewHistoryItem[]>("/reviews/history")}

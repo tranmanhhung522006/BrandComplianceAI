@@ -1,3 +1,5 @@
+import {useWorkspace} from "@/context/WorkspaceContext"
+import {makerItems} from "@/lib/role-dashboard"
 import {
   useCallback,
   useEffect,
@@ -42,10 +44,11 @@ export function AssetsPage() {
     useNavigate()
 
   const {
-    hasRole,
+    user,
   } =
     useAuth()
 
+  const {role,includesCampaign}=useWorkspace()
   const [assets, setAssets] =
     useState<BackendAsset[]>([])
 
@@ -58,7 +61,7 @@ export function AssetsPage() {
     )
 
   const canManageAssets =
-    hasRole("MAKER")
+    role==="MAKER"
 
   const loadAssets =
     useCallback(
@@ -70,7 +73,8 @@ export function AssetsPage() {
           const data =
             await getAssets()
 
-          setAssets(data)
+          const scoped=data.filter(a=>includesCampaign(a.campaignId))
+          setAssets(role==='MAKER'?makerItems(scoped,user?.id??0).map(r=>r.asset):scoped)
         } catch (err) {
           console.error(
             "Failed to load assets:",
@@ -86,7 +90,7 @@ export function AssetsPage() {
           setLoading(false)
         }
       },
-      [],
+      [includesCampaign,role,user?.id],
     )
 
   useEffect(() => {

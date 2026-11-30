@@ -1,3 +1,4 @@
+import {useAuth} from "@/context/AuthContext"
 import {
   useEffect,
   useMemo,
@@ -53,6 +54,7 @@ const ALLOWED_TYPES = [
 ]
 
 export function UploadAssetPage() {
+  const {canManageAssets}=useAuth()
   const navigate =
     useNavigate()
 
@@ -113,7 +115,7 @@ export function UploadAssetPage() {
         setLoadingAssets(true)
 
         const data =
-          await getAssets()
+          (await getAssets()).filter(a=>canManageAssets(a.campaignId)&&!a.campaign.archivedAt)
 
         setAssets(data)
 
@@ -160,7 +162,7 @@ export function UploadAssetPage() {
     }
 
     void loadAssets()
-  }, [requestedAssetId])
+  }, [requestedAssetId,canManageAssets])
 
   const selectedAsset =
     useMemo(() => {

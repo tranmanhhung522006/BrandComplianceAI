@@ -1,3 +1,4 @@
+import {useWorkspace} from "@/context/WorkspaceContext"
 import {
   Menu,
   Upload,
@@ -30,7 +31,7 @@ function getPageTitle(
     pathname ===
     "/admin/audit"
   ) {
-    return "Audit log"
+    return "Audit & Governance"
   }
 
   if (
@@ -59,7 +60,7 @@ function getPageTitle(
     pathname ===
     "/reviews"
   ) {
-    return "Review queue"
+    return "Reviews"
   }
 
   if (
@@ -127,26 +128,17 @@ export function AppHeader({
 
   const {
     user,
-    roles,
-    hasRole,
   } =
     useAuth()
 
+  const {role}=useWorkspace()
   const pageTitle =
     getPageTitle(
       location.pathname,
     )
 
-  const roleText =
-    roles.length > 0
-      ? roles.join(" · ")
-      : "MEMBER"
-
-  const canUpload =
-    hasRole("MAKER") ||
-    Boolean(
-      user?.campaignsOwned.length,
-    )
+  const roleText=role??"MEMBER"
+  const canUpload=role==="MAKER"
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-xl sm:h-20 sm:px-6 lg:px-8">

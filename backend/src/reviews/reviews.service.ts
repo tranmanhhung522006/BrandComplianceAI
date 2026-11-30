@@ -378,6 +378,10 @@ export class ReviewsService {
     );
   }
 
+  async getMyReviewHistory(checkerId: number) {
+    return this.prisma.review.findMany({where:{checkerId,assetVersion:{asset:{campaign:{members:{some:{userId:checkerId,role:CampaignRole.CHECKER}}}}}},select:{id:true,decision:true,comment:true,createdAt:true,assetVersion:{select:{id:true,versionNumber:true,asset:{select:{id:true,name:true,campaign:{select:{id:true,name:true}}}}}}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:100});
+  }
+
   async getReviewQueue(
     checkerId: number,
   ) {

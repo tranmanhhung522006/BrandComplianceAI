@@ -19,6 +19,9 @@ export class ReviewsController {
     private readonly reviewsService: ReviewsService,
   ) {}
 
+  @Get('history')
+  getMyHistory(@CurrentUser() user: AuthenticatedUser) { return this.reviewsService.getMyReviewHistory(user.id); }
+
   @Get('queue')
   getQueue(
     @CurrentUser()

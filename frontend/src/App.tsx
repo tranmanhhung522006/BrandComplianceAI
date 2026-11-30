@@ -175,12 +175,7 @@ function AppRoutes() {
             }
           />
 
-          <Route
-            path="/admin/audit"
-            element={
-              <AuditLogPage />
-            }
-          />
+
 
           <Route
             element={
@@ -239,6 +234,7 @@ function AppRoutes() {
               />
             }
           >
+            <Route path="/admin/audit" element={<AuditLogPage />} />
             <Route path="/admin/evaluation" element={<EvaluationPage />} />
             <Route
               path="/admin/releases"
