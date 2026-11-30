@@ -29,14 +29,14 @@ export async function extractPolicy(bytes:Uint8Array,filename:string):Promise<So
   if(!entries['word/document.xml'])return null;
   for(const [name,data] of Object.entries(entries)){if(data.length>2_000_000)throw Error('Policy XML too large');parts.push({label:name==='word/document.xml'?'Document body':name.replace('word/','').replace('.xml',''),text:wordText(decode(data))})}
  }else if(/\.pdf$/i.test(filename)){
-  const pdf=await getDocumentProxy(bytes,{isEvalSupported:false});
+  const pdf=await getDocumentProxy(bytes);
   try{if(pdf.numPages>100)return null;let total=0;
    for(let page=1;page<=pdf.numPages;page++){
     const p=await pdf.getPage(page);const content=await p.getTextContent();
     const text=content.items.map(item=>'str' in item?item.str+(item.hasEOL?'\n':' '):'').join('').trim();
     total+=text.length;if(total>MAX_TEXT)return null;parts.push({label:'Page '+page,text});p.cleanup();
    }
-  }finally{await pdf.destroy()}
+  }finally{await pdf.cleanup()}
  }else return null;
  if(parts.reduce((n,p)=>n+p.text.length,0)>MAX_TEXT)return null;
  const readable=parts.filter(p=>p.text.trim().length>0);
