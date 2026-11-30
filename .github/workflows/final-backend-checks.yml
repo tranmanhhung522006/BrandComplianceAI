@@ -22,18 +22,6 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Record regenerated lockfile delta
-        run: |
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          import {execFileSync} from 'node:child_process';
-          const before=JSON.parse(execFileSync('git',['show','HEAD:backend/package-lock.json'],{encoding:'utf8',maxBuffer:16*1024*1024}));
-          const after=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
-          for(const k of new Set([...Object.keys(before.packages),...Object.keys(after.packages)])){
-            if(JSON.stringify(before.packages[k])!==JSON.stringify(after.packages[k]))console.log('LOCKDELTA '+JSON.stringify([k,after.packages[k]??null]));
-          }
-          NODE
       - run: npm ci
       - run: npx prisma generate --schema prisma/schema.prisma
       - run: npm run build
