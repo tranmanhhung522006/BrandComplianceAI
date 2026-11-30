@@ -5,11 +5,12 @@ export const assessmentSchema=z.object({
  coverage:z.enum(['SUFFICIENT','PARTIAL','UNREADABLE']),
  observation:z.string(),reason:z.string(),sourceQuote:z.string(),uncertainty:z.string()
 });
-export const calibratedSchema=z.object({foreignLogo:assessmentSchema,brandCompliance:assessmentSchema,masAdvertising:assessmentSchema});
-export type Assessment=z.infer<typeof assessmentSchema>;
+const detailedAssessmentSchema=assessmentSchema.extend({location:z.string(),suggestedAction:z.string()});
+export const calibratedSchema=z.object({foreignLogo:detailedAssessmentSchema,brandCompliance:detailedAssessmentSchema,masAdvertising:detailedAssessmentSchema});
+export type Assessment=z.infer<typeof assessmentSchema>&{location?:string;suggestedAction?:string};
 export type SourcePart={label:string;text:string};
 export type ScoringSource={title:string;version:string};
-export const rubricVersion='4.0';
+export const rubricVersion='5.0';
 const points:Record<Assessment['verdict'],number>={CLEAR_VIOLATION:10,MATERIAL_VIOLATION:25,POTENTIAL_VIOLATION:40,INSUFFICIENT_EVIDENCE:50,MINOR_CONCERN:65,COMPLIANT:85,STRONGLY_COMPLIANT:95};
 export function findEvidence(quote:string,parts:SourcePart[]|null){
  const normalized=normalizeEvidence(quote);
@@ -19,6 +20,8 @@ export function findEvidence(quote:string,parts:SourcePart[]|null){
 export function calibrate(a:Assessment,source?:ScoringSource,parts:SourcePart[]|null=null){
  if(!source)return {score:50,reason:'The required campaign policy is absent. No policy-based verdict is possible.',ruleReference:'SOURCE_NOT_PROVIDED',sourceQuote:'',uncertainty:'Provide the missing policy and have a Checker review the artwork.'};
  const observation=a.observation.trim();
+ const location=a.location?.trim().slice(0,240)??'';
+ const suggestion=a.suggestedAction?.trim().slice(0,600)??'';
  const evidence=findEvidence(a.sourceQuote,parts);
  let score=points[a.verdict];
  const flags:string[]=[];
@@ -26,8 +29,9 @@ export function calibrate(a:Assessment,source?:ScoringSource,parts:SourcePart[]|
  else if(!evidence)flags.push('No matching verbatim quotation in the applicable policy.');
  if(observation.length<10)flags.push('No sufficiently specific artwork observation.');
  if(a.coverage==='UNREADABLE')flags.push('Relevant artwork is unreadable.');
- if(score<=30&&(!evidence||observation.length<10||a.coverage==='UNREADABLE'))score=50;
- if(score>=71&&(!evidence||observation.length<10||a.coverage!=='SUFFICIENT'||a.uncertainty.trim())){score=50;flags.push('Insufficient coverage or unresolved uncertainty for a likely pass.');}
+ if(score<=30&&a.uncertainty.trim()){score=50;flags.push('Unresolved material uncertainty prevents a definitive violation finding.');}
+ if(score<=30&&(!evidence||observation.length<10||a.coverage==='UNREADABLE'||(a.location!==undefined&&!location)))score=50;
+ if(score>=71&&(!evidence||observation.length<10||(a.location!==undefined&&!location)||a.coverage!=='SUFFICIENT'||a.uncertainty.trim())){score=50;flags.push('Insufficient coverage or unresolved uncertainty for a likely pass.');}
  const outcome=score<=30?'Likely fail':score<=70?'Human review required':'Likely pass';
- return {score,reason:[outcome+'.',observation?'Artwork: '+observation:'',a.reason.trim()?'Assessment: '+a.reason.trim():'',...flags].filter(Boolean).join(' '),ruleReference:source.title+' v'+source.version+(evidence?' · '+evidence.label:''),sourceQuote:evidence?a.sourceQuote.trim():'',uncertainty:[a.uncertainty.trim(),...flags].filter(Boolean).join(' ')};
+ return {score,reason:[outcome+'.',observation?'Artwork: '+observation:'',location?'Location: '+location:'',a.reason.trim()?'Assessment: '+a.reason.trim():'',score<=70&&suggestion?'Suggested action: '+suggestion:'',...flags].filter(Boolean).join('\n'),ruleReference:source.title+' v'+source.version+(evidence?' · '+evidence.label:''),sourceQuote:evidence?a.sourceQuote.trim():'',uncertainty:[a.uncertainty.trim(),...flags].filter(Boolean).join(' ')};
 }

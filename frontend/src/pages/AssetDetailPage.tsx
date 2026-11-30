@@ -1607,11 +1607,7 @@ export function AssetDetailPage() {
                               AI Reason
                             </p>
 
-                            <p className="mt-2 break-words text-sm leading-6 text-slate-700">
-                              {
-                                result.reason
-                              }
-                            </p>
+                            <p className="mt-2 break-words text-sm leading-6 text-slate-700 whitespace-pre-line break-words">{result.reason}</p>
                           </div>
 
                       <EvidenceBlock result={result} />
