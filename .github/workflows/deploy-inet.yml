@@ -1,0 +1,138 @@
+name: iNET frontend CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['frontend/**', '.github/workflows/deploy-inet.yml']
+  push:
+    branches: [main]
+    paths: ['frontend/**', '.github/workflows/deploy-inet.yml']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Verify SSH without changes, or deploy frontend'
+        type: choice
+        options: [verify, deploy]
+        default: verify
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build WordPress frontend
+        working-directory: frontend
+        env:
+          VITE_API_URL: /api
+          VITE_APP_BASE: /app
+        run: |
+          npm ci
+          npm run build
+          test -s dist/index.html
+          test -d dist/assets
+      - name: Package frontend
+        run: tar -czf frontend-dist.tar.gz -C frontend/dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend-dist.tar.gz
+          retention-days: 3
+
+  inet:
+    needs: build
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.INET_AUTO_DEPLOY == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: inet-production
+      cancel-in-progress: false
+    env:
+      INET_HOST: ${{ secrets.INET_HOST }}
+      INET_PORT: ${{ secrets.INET_PORT }}
+      INET_USERNAME: ${{ secrets.INET_USERNAME }}
+      INET_DEPLOY_PATH: ${{ secrets.INET_DEPLOY_PATH }}
+      INET_SSH_KEY: ${{ secrets.INET_SSH_KEY }}
+      INET_KNOWN_HOSTS: ${{ secrets.INET_KNOWN_HOSTS }}
+      DEPLOY_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'deploy' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+      - name: Verify SSH and optionally deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in INET_HOST INET_PORT INET_USERNAME INET_DEPLOY_PATH INET_SSH_KEY INET_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required deployment secret: $name"
+              exit 1
+            fi
+          done
+          [[ "$INET_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          [[ "$INET_PORT" =~ ^[0-9]+$ ]]
+          [[ "$INET_USERNAME" =~ ^[a-zA-Z0-9_-]+$ ]]
+          [[ "$INET_DEPLOY_PATH" =~ ^/home/[a-zA-Z0-9_-]+/domains/[a-zA-Z0-9.-]+/wp-content/plugins/brand-compliance-ai$ ]]
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$INET_SSH_KEY" | tr -d '\r' > "$HOME/.ssh/inet_deploy"
+          printf '%s\n' "$INET_KNOWN_HOSTS" | tr -d '\r' > "$HOME/.ssh/inet_known_hosts"
+          trap 'rm -f "$HOME/.ssh/inet_deploy" "$HOME/.ssh/inet_known_hosts"' EXIT
+          ssh_opts=(-i "$HOME/.ssh/inet_deploy" -p "$INET_PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$HOME/.ssh/inet_known_hosts" -o ConnectTimeout=15)
+          remote="$INET_USERNAME@$INET_HOST"
+          ssh "${ssh_opts[@]}" "$remote" "bash -s -- '$INET_DEPLOY_PATH'" <<'VERIFY'
+          set -euo pipefail
+          target="$1"
+          [[ -f "$target/brand-compliance-ai.php" && -f "$target/dist/index.html" && -w "$target" ]]
+          command -v tar >/dev/null
+          command -v mktemp >/dev/null
+          echo "SSH authentication, existing plugin and deployment path verified."
+          VERIFY
+          if [[ "$DEPLOY_MODE" != deploy ]]; then
+            echo "Verification only; no website files changed."
+            exit 0
+          fi
+          release="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          [[ "$release" =~ ^[0-9]+-[0-9]+$ ]]
+          ssh "${ssh_opts[@]}" "$remote" "umask 077; mkdir -p \"\$HOME/.bca-deploy\"; cat > \"\$HOME/.bca-deploy/$release.tar.gz\"" < frontend-dist.tar.gz
+          ssh "${ssh_opts[@]}" "$remote" "bash -s -- '$INET_DEPLOY_PATH' '$release'" <<'DEPLOY'
+          set -euo pipefail
+          umask 022
+          target="$1"
+          release="$2"
+          store="$HOME/.bca-deploy"
+          archive="$store/$release.tar.gz"
+          backup="$store/dist-$release"
+          [[ -f "$target/brand-compliance-ai.php" && -f "$target/dist/index.html" && ! -e "$backup" ]]
+          stage="$(mktemp -d "$target/.bca-stage.XXXXXX")"
+          moved=0
+          cleanup() {
+            status=$?
+            if [[ "$status" != 0 && "$moved" == 1 && ! -e "$target/dist" && -d "$backup" ]]; then
+              mv -- "$backup" "$target/dist" || echo "Rollback failed; restore backup manually." >&2
+            fi
+            if [[ -d "$stage" ]]; then rm -rf -- "$stage"; fi
+            rm -f -- "$archive"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          tar -xzf "$archive" -C "$stage"
+          test -s "$stage/index.html"
+          test -d "$stage/assets"
+          chmod 755 "$stage"
+          # Keep the PHP integration and WordPress configuration unchanged.
+          mv -- "$target/dist" "$backup"
+          moved=1
+          mv -- "$stage" "$target/dist"
+          echo "Frontend installed; previous dist retained outside website root."
+          DEPLOY
