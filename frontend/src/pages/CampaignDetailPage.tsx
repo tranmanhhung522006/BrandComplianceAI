@@ -119,7 +119,7 @@ export function CampaignDetailPage() {
     useParams()
 
   const {
-    user,
+    user,canManageAssets,
   } =
     useAuth()
 
@@ -715,7 +715,9 @@ export function CampaignDetailPage() {
                 Manage Team
               </Button>
 
-              <Button
+            </>
+          )}
+          {canManageAssets(campaign.id)&&!campaign.archivedAt&&(<Button
                 className="rounded-xl bg-blue-600 hover:bg-blue-700"
                 onClick={() =>
                   navigate(
@@ -725,9 +727,8 @@ export function CampaignDetailPage() {
               >
                 <Plus className="size-4" />
                 New asset
-              </Button>
-            </>
-          )}
+              </Button>)}
+
 
           {canEdit && (
             <Button
@@ -959,7 +960,7 @@ export function CampaignDetailPage() {
                 </p>
               </div>
 
-              <Button
+              {canManageAssets(campaign.id)&&!campaign.archivedAt&&(<Button
                 variant="ghost"
                 className="text-blue-600"
                 onClick={() =>
@@ -970,7 +971,7 @@ export function CampaignDetailPage() {
               >
                 <Plus className="size-4" />
                 Add asset
-              </Button>
+              </Button>) }
             </div>
 
             {assets.length === 0 ? (
