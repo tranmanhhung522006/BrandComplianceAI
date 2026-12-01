@@ -1,2 +1,6 @@
-import {describe,it,expect} from 'vitest';import {canCreateCampaign} from './campaign-creation.js';
-describe('campaign creation authority',()=>{it('rejects Maker and Checker without admin authority',()=>{expect(canCreateCampaign('maker@example.com',['MAKER'],'')).toBe(false);expect(canCreateCampaign('checker@example.com',['CHECKER'],'')).toBe(false);expect(canCreateCampaign('new@example.com',[],'')).toBe(false)});it('allows assigned Admin and explicitly configured bootstrap Admin',()=>{expect(canCreateCampaign('admin@example.com',['ADMIN'],'')).toBe(true);expect(canCreateCampaign('ADMIN@example.com',[],' admin@example.com ')).toBe(true)});});
+import {describe,it,expect} from 'vitest';
+import {canCreateCampaign} from './campaign-creation.js';
+describe('campaign creation authority',()=>{
+ it('denies all unlisted accounts',()=>{expect(canCreateCampaign('admin@example.com','')).toBe(false);expect(canCreateCampaign('new@example.com','other@example.com')).toBe(false);expect(canCreateCampaign('',' , ')).toBe(false)});
+ it('allows explicitly listed accounts case insensitively',()=>{expect(canCreateCampaign('ADMIN@example.com',' other@example.com, admin@example.com ')).toBe(true);expect(canCreateCampaign('admin@example.com.attacker.invalid','admin@example.com')).toBe(false)});
+});

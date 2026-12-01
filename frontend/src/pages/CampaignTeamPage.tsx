@@ -214,6 +214,8 @@ export function CampaignTeamPage() {
       ],
     )
 
+  const isOwner = Boolean(team && user && team.campaign.owner.id === user.id)
+
   const orderedMembers =
     useMemo(
       () => {
@@ -255,6 +257,7 @@ export function CampaignTeamPage() {
     )
 
   async function handleAddMember() {
+    if (!canManage || (!isOwner && newRole === "ADMIN")) { setError("Only the campaign owner can appoint Admins."); return }
     const normalizedEmail =
       email.trim()
 
@@ -625,7 +628,7 @@ export function CampaignTeamPage() {
                             member.role
                           }
                           disabled={
-                            member.isOwner ||
+                            member.isOwner || (!isOwner && member.role === "ADMIN") ||
                             isBusy
                           }
                           onChange={(
@@ -648,7 +651,7 @@ export function CampaignTeamPage() {
                             CHECKER
                           </option>
 
-                          <option value="ADMIN">
+                          <option value="ADMIN" disabled={!isOwner}>
                             ADMIN
                           </option>
                         </select>
@@ -656,7 +659,7 @@ export function CampaignTeamPage() {
                         <Button
                           variant="outline"
                           disabled={
-                            member.isOwner ||
+                            member.isOwner || (!isOwner && member.role === "ADMIN") ||
                             isBusy
                           }
                           className="text-red-600 hover:bg-red-50 hover:text-red-700"
@@ -770,7 +773,7 @@ export function CampaignTeamPage() {
                       CHECKER
                     </option>
 
-                    <option value="ADMIN">
+                    <option value="ADMIN" disabled={!isOwner}>
                       ADMIN
                     </option>
                   </select>
@@ -831,7 +834,7 @@ export function CampaignTeamPage() {
                     perform the human
                     review. Admins can
                     manage campaign
-                    members.
+                    members. Only the Owner can appoint, change or remove Admins.
                   </p>
                 </div>
               </div>

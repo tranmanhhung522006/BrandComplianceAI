@@ -335,7 +335,7 @@ export function CampaignsPage() {
 
             <p className="mt-1 text-sm text-slate-500">
               {showArchived
-                ? "Archived campaigns remain available for audit and can be restored by an Owner or Admin."
+                ? "Archived campaigns remain available for audit and can be restored by the Owner."
                 : "Active campaigns available to your signed-in account."}
             </p>
           </div>

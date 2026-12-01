@@ -103,6 +103,6 @@ export class AuthService {
       )
     }
 
-    return {...user,canCreateCampaign:canCreateCampaign(user.email,user.campaignMemberships.map(m=>m.role))}
+    return {...user,canCreateCampaign:canCreateCampaign(user.email)}
   }
 }

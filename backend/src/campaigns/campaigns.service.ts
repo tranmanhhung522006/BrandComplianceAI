@@ -106,7 +106,7 @@ export class CampaignsService {
         },
 
         select: {
-          id: true,email:true,campaignMemberships:{select:{role:true}},
+          id: true, email: true,
         },
       });
 
@@ -116,7 +116,9 @@ export class CampaignsService {
       );
     }
 
-    if(!canCreateCampaign(owner.email,owner.campaignMemberships.map(m=>m.role)))throw new ForbiddenException("Only authorized Admins can create campaigns");
+    if (!canCreateCampaign(owner.email)) {
+      throw new ForbiddenException('Campaign creation requires explicit system permission');
+    }
     const parsedDeadline =
       this.parseDeadline(
         deadline,
@@ -458,6 +460,8 @@ export class CampaignsService {
         role,
       );
 
+    this.requireOwnerForAdminMembership(campaign.ownerId, actorUserId, parsedRole);
+
     if (!email?.trim()) {
       throw new BadRequestException(
         'Email is required',
@@ -645,6 +649,8 @@ export class CampaignsService {
       );
     }
 
+    this.requireOwnerForAdminMembership(campaign.ownerId, actorUserId, membership.role, parsedRole);
+
     if (
       membership.role ===
       parsedRole
@@ -782,6 +788,8 @@ export class CampaignsService {
         'Campaign owner cannot be removed',
       );
     }
+
+    this.requireOwnerForAdminMembership(campaign.ownerId, actorUserId, membership.role);
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -922,6 +930,7 @@ export class CampaignsService {
         true,
       );
 
+    this.requireOwner(campaign.ownerId, actorUserId);
     if (campaign.archivedAt) {
       return {
         message:
@@ -1019,6 +1028,7 @@ export class CampaignsService {
         true,
       );
 
+    this.requireOwner(campaign.ownerId, actorUserId);
     if (!campaign.archivedAt) {
       return {
         message:
@@ -1102,6 +1112,16 @@ export class CampaignsService {
       campaign:
         updated,
     };
+  }
+
+  private requireOwner(ownerId: number, actorUserId: number) {
+    if (ownerId !== actorUserId) {
+      throw new ForbiddenException('Only the campaign owner can perform this action');
+    }
+  }
+
+  private requireOwnerForAdminMembership(ownerId: number, actorUserId: number, ...roles: CampaignRole[]) {
+    if (roles.includes(CampaignRole.ADMIN)) this.requireOwner(ownerId, actorUserId);
   }
 
   private parseRole(
