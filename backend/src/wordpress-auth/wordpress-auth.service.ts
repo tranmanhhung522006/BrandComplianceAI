@@ -380,7 +380,7 @@ export class WordPressAuthService {
 
     return {
       token,
-      user:{...sessionUser,canCreateCampaign:canCreateCampaign(sessionUser.email,sessionUser.campaignMemberships.map(m=>m.role))},
+      user:{...sessionUser,canCreateCampaign:canCreateCampaign(sessionUser.email)},
     }
   }
 }
