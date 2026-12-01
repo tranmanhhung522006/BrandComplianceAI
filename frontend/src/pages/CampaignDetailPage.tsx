@@ -308,6 +308,8 @@ export function CampaignDetailPage() {
     void loadCampaign()
   }, [campaignId])
 
+  const isOwner = Boolean(campaign && user && campaign.ownerId === user.id)
+
   const canEdit =
     useMemo(() => {
       if (
@@ -474,7 +476,7 @@ export function CampaignDetailPage() {
   async function handleArchiveToggle() {
     if (
       !campaign ||
-      !canEdit
+      !isOwner
     ) {
       return
     }
@@ -730,7 +732,7 @@ export function CampaignDetailPage() {
               </Button>)}
 
 
-          {canEdit && (
+          {isOwner && (
             <Button
               variant="outline"
               disabled={

@@ -291,7 +291,6 @@ export function AuthProvider({
           )
         }
 
-        if(user?.canCreateCampaign)roleSet.add('ADMIN')
         return Array.from(
           roleSet,
         )
