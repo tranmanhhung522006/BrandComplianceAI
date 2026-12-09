@@ -54,7 +54,15 @@ function wordpressAuthHeaders(): HeadersInit {
 
 // Bound the complete session handshake, including response-body parsing.
 // The WordPress exchange itself permits a 20-second upstream request.
-const SESSION_TIMEOUT_MS = 30_000
+const SESSION_TIMEOUT_MS = 45_000
+
+class SessionHttpError extends Error {
+  readonly status: number
+  constructor(stage: string, status: number) {
+    super(stage + " failed (HTTP " + status + ").")
+    this.status = status
+  }
+}
 
 async function sessionJson<T>(
   endpoint: string,
@@ -88,7 +96,7 @@ async function sessionJson<T>(
       throw new Error(stage + " could not reach the server.")
     }
     if (allowUnauthorized && response.status === 401) return null
-    if (!response.ok) throw new Error(stage + " failed (HTTP " + response.status + ").")
+    if (!response.ok) throw new SessionHttpError(stage, response.status)
     try {
       return await response.json() as T
     } catch {
@@ -216,7 +224,6 @@ export function AuthProvider({
 
   const pendingRefresh = useRef<Promise<void> | null>(null)
   const epoch = useRef(0)
-  const lastVerified = useRef(0)
 
   const loadCurrentUser = useCallback(async (deadline: number, nonce?: string) => {
     const data = await sessionJson<AuthUser>(
@@ -240,7 +247,6 @@ export function AuthProvider({
     const publish = (current: AuthUser | null, nonce: string | null) => {
       if (epoch.current !== attempt) return
       setVerifiedSessionNonce(current ? nonce : null)
-      lastVerified.current = Date.now()
       setUser(current)
     }
     const run = (async () => {
@@ -250,42 +256,70 @@ export function AuthProvider({
           publish(await loadCurrentUser(deadline), null)
           return
         }
-        // One browser request checks the active WordPress identity AND reuses
-        // an already bound backend cookie when the server confirms it.
-        const identity = await sessionJson<{ nonce?: string; email?: string; user?: AuthUser | null }>(
-          "/auth/wordpress/bootstrap?reuse=1", "WordPress session check", deadline,
-        )
-        if (typeof identity?.nonce !== "string" || !identity.nonce ||
-            typeof identity.email !== "string" || !identity.email) {
-          throw new Error("Invalid WordPress session response")
+        type Connection = { nonce?: string; email?: string; user?: AuthUser | null }
+        let nonce = getVerifiedSessionNonce() ?? getWordPressAuthNonce()
+        let connection: Connection | null = null
+
+        // The authenticated HTML already contains a WordPress nonce.
+        // Ask the server to reuse OR establish the session in one request.
+        if (nonce) {
+          try {
+            connection = await sessionJson<Connection>(
+              "/auth/wordpress/session?reuse=1", "Application connection", deadline,
+              { method: "POST", headers: { "X-BCA-WP-Nonce": nonce } },
+            )
+          } catch (error) {
+            // An expired nonce can be renewed without signing out of WordPress.
+            // Do not retry on timeouts or server failures.
+            if (!(error instanceof SessionHttpError) || error.status !== 403) throw error
+            if (epoch.current !== attempt) return
+            setVerifiedSessionNonce(null)
+            setUser(null)
+            nonce = null
+          }
         }
         if (epoch.current !== attempt) return
-        if (identity.user != null) {
-          const current = identity.user
-          if (!Number.isInteger(current.id) || current.id <= 0 ||
-              typeof current.email !== "string" || current.email.toLowerCase() !== identity.email.toLowerCase()) {
-            throw new Error("WordPress account mismatch")
+        // Compatibility with an older app shell/plugin or an expired nonce.
+        if (!connection?.nonce || !connection.email) {
+          const identity = await sessionJson<Connection>(
+            "/auth/wordpress/bootstrap?reuse=1", "WordPress connection", deadline,
+          )
+          if (typeof identity?.nonce !== "string" || !identity.nonce ||
+              typeof identity.email !== "string" || !identity.email) {
+            throw new Error("Invalid WordPress session response")
           }
-          publish(normalizeUser(current), identity.nonce)
-          return
+          if (epoch.current !== attempt) return
+          nonce = identity.nonce
+          if (identity.user != null) {
+            connection = identity
+          } else {
+            const payload = await sessionJson<Connection>(
+              "/auth/wordpress/session", "Application connection", deadline,
+              { method: "POST", headers: { "X-BCA-WP-Nonce": nonce } },
+            )
+            connection = { ...payload, nonce, email: identity.email }
+          }
         }
-        // No valid bound app session (or an older compatible WP plugin):
-        // obtain a new session, then load the authoritative permissions.
-        const payload = await sessionJson<{ user?: AuthUser }>(
-          "/auth/wordpress/session", "WordPress to application connection", deadline,
-          { method: "POST", headers: { "X-BCA-WP-Nonce": identity.nonce } },
-        )
-        const expected = payload?.user
+        if (epoch.current !== attempt) return
+        const expected = connection.user
         if (!expected || !Number.isInteger(expected.id) || expected.id <= 0 ||
-            typeof expected.email !== "string" || expected.email.toLowerCase() !== identity.email.toLowerCase()) {
+            typeof expected.email !== "string" || typeof connection.email !== "string" ||
+            expected.email.toLowerCase() !== connection.email.toLowerCase() ||
+            typeof connection.nonce !== "string" || !connection.nonce) {
           throw new Error("WordPress account mismatch")
         }
-        if (epoch.current !== attempt) return
-        const current = await loadCurrentUser(deadline, identity.nonce)
-        if (!current || current.id !== expected.id || current.email.toLowerCase() !== identity.email.toLowerCase()) {
+        // The exchange and reuse endpoints already return authoritative roles.
+        // Only older payloads lacking role data need a separate /auth/me call.
+        const complete = Array.isArray(expected.campaignMemberships) &&
+          Array.isArray(expected.campaignsOwned) &&
+          typeof expected.canCreateCampaign === "boolean"
+        const current = complete ? normalizeUser(expected) :
+          await loadCurrentUser(deadline, connection.nonce)
+        if (!current || current.id !== expected.id ||
+            current.email.toLowerCase() !== connection.email.toLowerCase()) {
           throw new Error("Application account mismatch; reconnect through WordPress")
         }
-        publish(current, identity.nonce)
+        publish(current, connection.nonce)
       } catch (error) {
         if (epoch.current !== attempt) return
         setVerifiedSessionNonce(null)
@@ -309,18 +343,10 @@ export function AuthProvider({
       pendingRefresh.current = null
       setVerifiedSessionNonce(null)
       setUser(null)
-      lastVerified.current = 0
       void refreshSession()
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted && WORDPRESS_SSO_ENABLED) invalidate()
-    }
-    function onVisibility() {
-      // No SSO exchange or request on ordinary tab switching.
-      // Revalidate only after a long gap to protect shared-browser accounts.
-      if (document.visibilityState === "visible" && WORDPRESS_SSO_ENABLED &&
-          lastVerified.current > 0 && Date.now() - lastVerified.current >= 300_000 &&
-          !pendingRefresh.current) invalidate()
     }
     function onStorage(event: StorageEvent) {
       if (event.key === "bca:logout" && WORDPRESS_SSO_ENABLED) invalidate()
@@ -328,12 +354,10 @@ export function AuthProvider({
     window.addEventListener("pageshow", onPageShow)
     window.addEventListener("storage", onStorage)
     window.addEventListener(SESSION_INVALIDATED, invalidate)
-    document.addEventListener("visibilitychange", onVisibility)
     return () => {
       window.removeEventListener("pageshow", onPageShow)
       window.removeEventListener("storage", onStorage)
       window.removeEventListener(SESSION_INVALIDATED, invalidate)
-      document.removeEventListener("visibilitychange", onVisibility)
     }
   }, [refreshSession])
 
