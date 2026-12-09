@@ -10,3 +10,9 @@
 - Overview uses recorded application totals (including historical versions). Directory shows synchronized application accounts, roles and counts, not credentials or unsynchronized WordPress users. WordPress administration remains governed by WordPress.
 - Portfolio provides read-only metadata across campaigns, including legacy campaigns; existing membership and campaign ownership still determine whether details/team management can be opened. No ownership transfer, user creation, or role override is introduced.
 - Search and pagination run on the backend. No database migration is required.
+
+## System Owner full workflow
+- The configured System Owner inherits Maker, Checker and Admin capabilities within campaigns they own, without changing the CampaignRole enum or membership records. Legacy campaigns owned by other accounts retain their existing access rules.
+- System Owner may upload, annotate, approve/reject their own artwork and release approved versions. They may review an owned campaign's pending artwork even when a Checker is assigned. Audit details record ownerWorkflow, selfReview and previousAssignedCheckerId. Every AI check still requires a decision; override reasons, archived-campaign restrictions and release integrity checks remain mandatory.
+- Ordinary Maker, Checker and Admin permissions and separation-of-duties rules are unchanged. Owner self-review is an explicit governance exception, not independent review.
+- The Owner sidebar remains Overview, Campaigns and User Directory; operational actions are available under Campaign tools in Overview.

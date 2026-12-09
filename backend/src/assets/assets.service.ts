@@ -1,3 +1,4 @@
+import { hasOwnerWorkflowAccess } from '../auth/campaign-creation.js';
 import { createHash } from 'node:crypto';
 import {
   BadRequestException,
@@ -144,6 +145,7 @@ export class AssetsService {
     campaignId: number,
     createdById: number,
     description?: string,
+    actorEmail?: string,
   ) {
     if (
       !name?.trim()
@@ -197,8 +199,7 @@ export class AssetsService {
       );
 
     const isMaker =
-      membership?.role ===
-      CampaignRole.MAKER;
+      membership?.role === CampaignRole.MAKER || hasOwnerWorkflowAccess(actorEmail, createdById, campaign.ownerId);
 
     if (
       !isMaker
@@ -499,6 +500,7 @@ export class AssetsService {
     assetId: number,
     uploadedById: number,
     file: Express.Multer.File,
+    actorEmail?: string,
   ) {
     if (
       !Number.isInteger(
@@ -552,8 +554,7 @@ export class AssetsService {
       );
 
     const isMaker =
-      membership?.role ===
-      CampaignRole.MAKER;
+      membership?.role === CampaignRole.MAKER || hasOwnerWorkflowAccess(actorEmail, uploadedById, asset.campaign.ownerId);
 
     if (
       !isMaker

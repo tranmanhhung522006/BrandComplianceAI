@@ -1,3 +1,4 @@
+import { canCreateCampaign, hasOwnerWorkflowAccess } from '../auth/campaign-creation.js';
 import {
   BadRequestException,
   ForbiddenException,
@@ -33,6 +34,7 @@ export class ReviewsService {
       decision: string;
       comment?: string;
     }[],
+    actorEmail?: string,
   ) {
     if (
       !Number.isInteger(
@@ -117,10 +119,9 @@ export class ReviewsService {
       );
     }
 
-    if (
-      version.uploadedById ===
-      checkerId
-    ) {
+    const ownerWorkflow = hasOwnerWorkflowAccess(actorEmail, checkerId, version.asset.campaign.ownerId);
+    const selfReview = version.uploadedById === checkerId;
+    if (selfReview && !ownerWorkflow) {
       throw new ForbiddenException(
         'Maker who uploaded this version cannot be the checker',
       );
@@ -130,15 +131,14 @@ export class ReviewsService {
       version.asset.campaign.members[0];
 
     if (
-      membership?.role !==
-      CampaignRole.CHECKER
+      !ownerWorkflow && membership?.role !== CampaignRole.CHECKER
     ) {
       throw new ForbiddenException(
         'Only a Checker assigned to this campaign can review this version',
       );
     }
 
-    if (version.assignedCheckerId != null && version.assignedCheckerId !== checkerId) {
+    if (!ownerWorkflow && version.assignedCheckerId != null && version.assignedCheckerId !== checkerId) {
       throw new ForbiddenException('This review is assigned to another Checker');
     }
 
@@ -256,9 +256,13 @@ export class ReviewsService {
 
               status:
                 AssetVersionStatus.IN_REVIEW,
-              uploadedById: { not: checkerId },
-              OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
-              asset: { campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } } },
+              ...(ownerWorkflow ? {
+                asset: { campaign: { archivedAt: null, ownerId: checkerId } },
+              } : {
+                uploadedById: { not: checkerId },
+                OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
+                asset: { campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } } },
+              }),
             },
 
             data: {
@@ -359,6 +363,9 @@ export class ReviewsService {
 
                   checkerEmail:
                     checker.email,
+                  ownerWorkflow,
+                  selfReview,
+                  previousAssignedCheckerId: version.assignedCheckerId,
 
                   decision,
 
@@ -398,13 +405,15 @@ export class ReviewsService {
     );
   }
 
-  async getMyReviewHistory(checkerId: number) {
-    return this.prisma.review.findMany({where:{checkerId,assetVersion:{asset:{campaign:{members:{some:{userId:checkerId,role:CampaignRole.CHECKER}}}}}},select:{id:true,decision:true,comment:true,createdAt:true,assetVersion:{select:{id:true,versionNumber:true,asset:{select:{id:true,name:true,campaign:{select:{id:true,name:true}}}}}}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:100});
+  async getMyReviewHistory(checkerId: number, actorEmail?: string) {
+    return this.prisma.review.findMany({where:{checkerId,assetVersion:{asset:{campaign:{OR:[{members:{some:{userId:checkerId,role:CampaignRole.CHECKER}}},...(actorEmail && canCreateCampaign(actorEmail)?[{ownerId:checkerId}]:[])]}}}},select:{id:true,decision:true,comment:true,createdAt:true,assetVersion:{select:{id:true,versionNumber:true,asset:{select:{id:true,name:true,campaign:{select:{id:true,name:true}}}}}}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:100});
   }
 
   async getReviewQueue(
     checkerId: number,
+    actorEmail?: string,
   ) {
+    const ownerWorkflow = !!actorEmail && canCreateCampaign(actorEmail);
     const memberships =
       await this.prisma.campaignMember.findMany({
         where: {
@@ -432,9 +441,7 @@ export class ReviewsService {
           membership.campaignId,
       );
 
-    if (
-      campaignIds.length === 0
-    ) {
+    if (!ownerWorkflow && campaignIds.length === 0) {
       return [];
     }
 
@@ -444,16 +451,15 @@ export class ReviewsService {
           status:
             AssetVersionStatus.IN_REVIEW,
 
-          uploadedById: {
-            not:
-              checkerId,
-          },
-
-          OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
-          asset: {
-            campaignId: { in: campaignIds },
-            campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } },
-          },
+          ...(ownerWorkflow ? { OR: [
+            { asset: { campaign: { ownerId: checkerId, archivedAt: null } } },
+            { uploadedById: { not: checkerId }, OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
+              asset: { campaignId: { in: campaignIds }, campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } } } },
+          ] } : {
+            uploadedById: { not: checkerId },
+            OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
+            asset: { campaignId: { in: campaignIds }, campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } } },
+          }),
         },
 
         include: {

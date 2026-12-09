@@ -1,3 +1,4 @@
+import {useAuth} from "@/context/AuthContext"
 import { InlineArtwork } from "@/components/final/InlineArtwork"
 import {
   useEffect,
@@ -231,6 +232,7 @@ function ReviewEvidenceBlock({
   )
 }
 export function ReviewDetailPage() {
+  const {user,isCampaignOwner}=useAuth()
   const navigate =
     useNavigate()
 
@@ -737,7 +739,7 @@ export function ReviewDetailPage() {
       <section className="mb-8 flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
         <div>
           <p className="mb-2 text-sm font-medium text-blue-600">
-            Checker review
+            {user?.canCreateCampaign && isCampaignOwner(version.asset.campaignId) ? "Owner review" : "Checker review"}
           </p>
           <h2 className="text-2xl font-semibold sm:text-3xl">
             {
@@ -765,6 +767,7 @@ export function ReviewDetailPage() {
         />
       </section>
 
+      {user?.canCreateCampaign && isCampaignOwner(version.asset.campaignId) && version.uploadedById===user.id && <p className="mb-4 text-sm text-slate-600">You are reviewing your own artwork as System Owner. This exception is recorded in the audit trail.</p>}
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="min-w-0 space-y-6">
           <InlineArtwork key={version.id} versionId={version.id} reviewMode />

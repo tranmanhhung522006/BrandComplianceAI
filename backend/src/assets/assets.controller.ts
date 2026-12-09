@@ -150,6 +150,7 @@ export class AssetsController {
       body.campaignId,
       user.id,
       body.description,
+      user.email,
     );
   }
 
@@ -230,6 +231,7 @@ export class AssetsController {
       assetId,
       user.id,
       file,
+      user.email,
     );
   }
 }
