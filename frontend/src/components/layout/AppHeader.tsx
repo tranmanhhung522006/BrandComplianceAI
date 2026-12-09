@@ -137,7 +137,7 @@ export function AppHeader({
       location.pathname,
     )
 
-  const roleText=available.length?available.join(" · "):"MEMBER"
+  const roleText=user?.canCreateCampaign?"OWNER":available.length?available.join(" · "):"MEMBER"
   const canUpload=available.includes("MAKER")
 
   return (
