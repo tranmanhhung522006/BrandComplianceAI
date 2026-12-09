@@ -76,17 +76,17 @@ function Overview() {
       <MetricCard title="Released versions" value={number(data.releases)} description={number(data.reviews)+" recorded review decisions"} icon={Rocket}/>
     </div>
   </>}</ResultState>
+    <section className={panel+" p-4"}><h3 className="mb-3 text-sm font-semibold">Campaign tools</h3>{available.length>0&&<nav aria-label="Campaign tools" className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
+        {available.includes("MAKER")&&<>{!available.includes("ADMIN")&&<Link className={linkClass} to="/assets">My assets</Link>}<Link className={linkClass} to="/upload">Upload artwork</Link></>}
+        {available.includes("CHECKER")&&<Link className={linkClass} to="/reviews">Reviews</Link>}
+        {available.includes("ADMIN")&&<><Link className={linkClass} to="/assets">Assets</Link><Link className={linkClass} to="/admin/releases">Release queue</Link><Link className={linkClass} to="/admin/compliance">Compliance</Link><Link className={linkClass} to="/admin/audit">Audit &amp; governance</Link></>}
+      </nav>}</section>
     <Portfolio key={portfolioRevision}/>
-    <details className={panel+" p-4"}><summary className="cursor-pointer text-sm font-medium">More statistics &amp; campaign tools</summary><div className="mt-4 space-y-4">
+    <details className={panel+" p-4"}><summary className="cursor-pointer text-sm font-medium">More statistics</summary><div className="mt-4 space-y-4">
       {data&&<><p className="text-sm text-slate-600">{number(data.policies)} active policy documents</p><div className="grid gap-4 lg:grid-cols-2">
         <Distribution title="Version status" description="All recorded versions, including history." labels={statuses} counts={Object.fromEntries(data.statuses.map(s=>[s.status,s.count]))}/>
         <Distribution title="Campaign assignments" description="Membership counts, not unique users." labels={roleLabels} counts={Object.fromEntries(data.memberships.map(s=>[s.role,s.count]))}/>
       </div></>}
-      {available.length>0&&<nav aria-label="Campaign tools" className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
-        {available.includes("MAKER")&&<>{!available.includes("ADMIN")&&<Link className={linkClass} to="/assets">My assets</Link>}<Link className={linkClass} to="/upload">Upload artwork</Link></>}
-        {available.includes("CHECKER")&&<Link className={linkClass} to="/reviews">Reviews</Link>}
-        {available.includes("ADMIN")&&<><Link className={linkClass} to="/assets">Assets</Link><Link className={linkClass} to="/admin/releases">Release queue</Link><Link className={linkClass} to="/admin/compliance">Compliance</Link><Link className={linkClass} to="/admin/audit">Audit &amp; governance</Link></>}
-      </nav>}
     </div></details>
   </>
 }
