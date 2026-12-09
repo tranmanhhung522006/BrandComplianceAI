@@ -129,9 +129,7 @@ export function AppSidebar({
                   to={
                     item.path
                   }
-                  end={
-                    item.path === "/" || item.path === "/owner"
-                  }
+                  end={item.end}
                   onClick={
                     onMobileClose
                   }
