@@ -404,6 +404,7 @@ export class CampaignsService {
       campaign: {
         id: campaign.id,
         name: campaign.name,
+        archivedAt: campaign.archivedAt,
 
         owner: {
           ...campaign.owner,
