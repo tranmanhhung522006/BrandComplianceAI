@@ -83,7 +83,7 @@ function Overview() {
         <Distribution title="Campaign assignments" description="Membership counts, not unique users." labels={roleLabels} counts={Object.fromEntries(data.memberships.map(s=>[s.role,s.count]))}/>
       </div></>}
       {available.length>0&&<nav aria-label="Campaign tools" className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
-        {available.includes("MAKER")&&<><Link className={linkClass} to="/assets">My assets</Link><Link className={linkClass} to="/upload">Upload artwork</Link></>}
+        {available.includes("MAKER")&&<>{!available.includes("ADMIN")&&<Link className={linkClass} to="/assets">My assets</Link>}<Link className={linkClass} to="/upload">Upload artwork</Link></>}
         {available.includes("CHECKER")&&<Link className={linkClass} to="/reviews">Reviews</Link>}
         {available.includes("ADMIN")&&<><Link className={linkClass} to="/assets">Assets</Link><Link className={linkClass} to="/admin/releases">Release queue</Link><Link className={linkClass} to="/admin/compliance">Compliance</Link><Link className={linkClass} to="/admin/audit">Audit &amp; governance</Link></>}
       </nav>}
