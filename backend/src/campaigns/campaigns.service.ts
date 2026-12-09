@@ -691,6 +691,13 @@ export class CampaignsService {
             },
           });
 
+        if (previousRole === CampaignRole.CHECKER && parsedRole !== CampaignRole.CHECKER) {
+          await tx.assetVersion.updateMany({
+            where: { assignedCheckerId: membership.userId, status: 'IN_REVIEW', asset: { campaignId } },
+            data: { assignedCheckerId: null },
+          });
+        }
+
         await tx.auditLog.create({
           data: {
             action:
@@ -800,16 +807,24 @@ export class CampaignsService {
           },
         });
 
+        if (membership.role === CampaignRole.CHECKER) {
+          await tx.assetVersion.updateMany({
+            where: { assignedCheckerId: membership.userId, status: 'IN_REVIEW', asset: { campaignId } },
+            data: { assignedCheckerId: null },
+          });
+        }
+
+        // Preserve the removal event under the campaign even after the member row is deleted.
         await tx.auditLog.create({
           data: {
             action:
               'CAMPAIGN_MEMBER_REMOVED',
 
             entityType:
-              'CampaignMember',
+              'Campaign',
 
             entityId:
-              memberId,
+              campaignId,
 
             userId:
               actorUserId,
