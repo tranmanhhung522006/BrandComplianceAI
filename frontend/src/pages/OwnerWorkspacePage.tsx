@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { ArrowRight, Archive, ClipboardCheck, FileImage, FolderKanban, Layers3, Plus, RefreshCw, Rocket, Search, ShieldCheck, Users } from "lucide-react"
+import { ArrowRight, FileImage, FolderKanban, Plus, RefreshCw, Rocket, Search, Users } from "lucide-react"
+import {useWorkspace} from "@/context/WorkspaceContext"
 import { useAuth, WORDPRESS_SSO_ENABLED } from "@/context/AuthContext"
 import { Button } from "@/components/ui/button"
 import { MetricCard } from "@/components/dashboard/MetricCard"
 import { ownerApi, type OwnerPage, type DirectoryUser, type PortfolioCampaign } from "@/services/owner-api"
 
-type View = "overview" | "users" | "campaigns"
-const titles: Record<View, string> = { overview: "System overview", users: "User directory", campaigns: "Campaign portfolio" }
+type View = "overview" | "users"
+const titles: Record<View, string> = { overview: "Overview", users: "User directory" }
 const descriptions: Record<View, string> = {
   overview: "Monitor application activity across all campaigns.",
   users: "Find synchronized application accounts and their campaign assignments.",
-  campaigns: "Track campaign ownership, team size, deadlines and policy coverage.",
 }
 const statuses = ["DRAFT", "SCORING", "IN_REVIEW", "APPROVED", "REJECTED", "RELEASED"]
 const roleLabels = ["MAKER", "CHECKER", "ADMIN"]
@@ -65,26 +65,30 @@ function Distribution({title,description,labels,counts}: {title:string;descripti
 function Overview() {
   const resource = useResource(ownerApi.overview)
   const data = resource.data
-  return <><PageHeading view="overview" {...resource}/><ResultState loading={resource.loading} error={resource.error} retry={resource.refresh}>{data && <>
+  const {available}=useWorkspace()
+  const [portfolioRevision,setPortfolioRevision]=useState(0)
+  function refresh() {resource.refresh();setPortfolioRevision(v=>v+1)}
+  return <><PageHeading view="overview" {...resource} refresh={refresh}/><ResultState loading={resource.loading} error={resource.error} retry={resource.refresh}>{data && <>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard title="Application accounts" value={number(data.users)} description="Synchronized accounts" icon={Users}/>
       <MetricCard title="Active campaigns" value={number(data.activeCampaigns)} description={number(data.archivedCampaigns)+" archived"} icon={FolderKanban}/>
       <MetricCard title="Artwork assets" value={number(data.assets)} description={number(data.versions)+" recorded versions"} icon={FileImage}/>
-      <MetricCard title="Released versions" value={number(data.releases)} description="All recorded releases" icon={Rocket}/>
-      <MetricCard title="Review decisions" value={number(data.reviews)} description="All recorded human reviews" icon={ClipboardCheck}/>
-      <MetricCard title="Active policy documents" value={number(data.policies)} description="Across the application" icon={ShieldCheck}/>
-      <MetricCard title="Archived campaigns" value={number(data.archivedCampaigns)} description="Retained for traceability" icon={Archive}/>
-      <MetricCard title="Artwork versions" value={number(data.versions)} description="Includes historical versions" icon={Layers3}/>
+      <MetricCard title="Released versions" value={number(data.releases)} description={number(data.reviews)+" recorded review decisions"} icon={Rocket}/>
     </div>
-    <div className="grid gap-5 lg:grid-cols-2">
-      <Distribution title="Version status" description="All recorded artwork versions, including history." labels={statuses} counts={Object.fromEntries(data.statuses.map(s=>[s.status,s.count]))}/>
-      <Distribution title="Campaign assignments" description="Membership counts, not unique users." labels={roleLabels} counts={Object.fromEntries(data.memberships.map(s=>[s.role,s.count]))}/>
-    </div>
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Link to="/owner/users" className={panel+" flex items-center justify-between gap-3 p-5 hover:border-blue-300"}><div><Users className="mb-3 size-5 text-blue-600"/><h3 className="font-semibold">User directory</h3><p className="mt-1 text-sm text-slate-500">Find accounts and verify campaign roles.</p></div><ArrowRight className="size-5 shrink-0 text-slate-400"/></Link>
-      <Link to="/owner/campaigns" className={panel+" flex items-center justify-between gap-3 p-5 hover:border-blue-300"}><div><FolderKanban className="mb-3 size-5 text-blue-600"/><h3 className="font-semibold">Campaign portfolio</h3><p className="mt-1 text-sm text-slate-500">Review campaign scope and ownership.</p></div><ArrowRight className="size-5 shrink-0 text-slate-400"/></Link>
-    </div>
-  </>}</ResultState></>
+  </>}</ResultState>
+    <Portfolio key={portfolioRevision}/>
+    <details className={panel+" p-4"}><summary className="cursor-pointer text-sm font-medium">More statistics &amp; campaign tools</summary><div className="mt-4 space-y-4">
+      {data&&<><p className="text-sm text-slate-600">{number(data.policies)} active policy documents</p><div className="grid gap-4 lg:grid-cols-2">
+        <Distribution title="Version status" description="All recorded versions, including history." labels={statuses} counts={Object.fromEntries(data.statuses.map(s=>[s.status,s.count]))}/>
+        <Distribution title="Campaign assignments" description="Membership counts, not unique users." labels={roleLabels} counts={Object.fromEntries(data.memberships.map(s=>[s.role,s.count]))}/>
+      </div></>}
+      {available.length>0&&<nav aria-label="Campaign tools" className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
+        {available.includes("MAKER")&&<><Link className={linkClass} to="/assets">My assets</Link><Link className={linkClass} to="/upload">Upload artwork</Link></>}
+        {available.includes("CHECKER")&&<Link className={linkClass} to="/reviews">Reviews</Link>}
+        {available.includes("ADMIN")&&<><Link className={linkClass} to="/assets">Assets</Link><Link className={linkClass} to="/admin/releases">Release queue</Link><Link className={linkClass} to="/admin/compliance">Compliance</Link><Link className={linkClass} to="/admin/audit">Audit &amp; governance</Link></>}
+      </nav>}
+    </div></details>
+  </>
 }
 
 function SearchBox({draft,setDraft,submit,placeholder}: {draft:string;setDraft:(value:string)=>void;submit:(event:FormEvent)=>void;placeholder:string}) {
@@ -108,12 +112,12 @@ function Portfolio() {
   const load = useCallback((signal:AbortSignal)=>ownerApi.campaigns(page,q,status,signal),[page,q,status])
   const resource = useResource(load), data = resource.data
   const submit = (event:FormEvent)=>{event.preventDefault();setPage(1);setQ(draft.trim())}
-  return <><PageHeading view="campaigns" {...resource}/><section className={panel+" flex flex-wrap gap-3 p-4"}><SearchBox draft={draft} setDraft={setDraft} submit={submit} placeholder="Search campaigns"/><select aria-label="Campaign status" className={inputClass+" sm:w-44"} value={status} onChange={e=>{setPage(1);setStatus(e.target.value)}}><option value="all">All campaigns</option><option value="active">Active</option><option value="archived">Archived</option></select></section>
+  return <><header className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-semibold">Campaign overview</h3><p className="mt-1 text-sm text-slate-500">All campaigns in the system.</p></div><Link className={linkClass+" text-sm"} to="/campaigns">Manage campaigns <ArrowRight className="size-4"/></Link></header><section className={panel+" flex flex-wrap gap-3 p-4"}><SearchBox draft={draft} setDraft={setDraft} submit={submit} placeholder="Search campaigns"/><select aria-label="Campaign status" className={inputClass+" sm:w-44"} value={status} onChange={e=>{setPage(1);setStatus(e.target.value)}}><option value="all">All campaigns</option><option value="active">Active</option><option value="archived">Archived</option></select></section>
     <ResultState loading={resource.loading} error={resource.error} retry={resource.refresh}>{data && <section className={panel}><div className="overflow-x-auto"><table className="w-full min-w-[890px]"><thead className="border-b border-slate-100 bg-slate-50"><tr>{["Campaign","Owner","Status","Deadline","Members","Assets","Documents","Actions"].map(h=><th key={h} scope="col" className={th}>{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{data.items.map((row:PortfolioCampaign)=><tr key={row.id}><td className={td}><p className="font-medium">{row.name}</p><p className="mt-1 text-xs text-slate-500">#{row.id}</p></td><td className={td}><p>{row.owner.name||row.owner.email}</p>{row.owner.name&&<p className="mt-1 break-all text-xs text-slate-500">{row.owner.email}</p>}</td><td className={td}><span className={row.archivedAt?pill:"rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700"}>{row.archivedAt?"Archived":"Active"}</span></td><td className={td+" whitespace-nowrap"}>{date(row.deadline)}</td><td className={td}>{row.members}</td><td className={td}>{row.assets}</td><td className={td}>{row.policyDocuments}</td><td className={td}><div className="flex flex-wrap gap-3">{row.canOpen?<Link className={linkClass} to={"/campaigns/"+row.id}>Open <ArrowRight className="size-3.5"/></Link>:<span className="text-xs text-slate-500">Overview only</span>}{row.canManage&&!row.archivedAt&&<Link className={linkClass} to={"/campaigns/"+row.id+"/team"}>Team</Link>}</div></td></tr>)}</tbody></table>{!data.items.length&&<p className="p-8 text-center text-sm text-slate-500">No matching campaigns.</p>}</div><Pagination data={data} setPage={setPage}/></section>}</ResultState></>
 }
 
 export function OwnerWorkspacePage({view}: {view: View}) {
   const {user} = useAuth()
   if (!user?.canCreateCampaign) return <Navigate to="/" replace/>
-  return <div className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6 lg:p-8">{view === "overview" ? <Overview/> : view === "users" ? <Directory/> : <Portfolio/>}</div>
+  return <div className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6 lg:p-8">{view === "overview" ? <Overview/> : <Directory/>}</div>
 }
