@@ -187,6 +187,7 @@ export function CampaignTeamPage() {
       () => {
         if (
           !team ||
+          team.campaign.archivedAt ||
           !user
         ) {
           return false
@@ -261,7 +262,7 @@ export function CampaignTeamPage() {
     const normalizedEmail =
       email.trim()
 
-    if (!normalizedEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError(
         "Please enter the user's email.",
       )
@@ -700,8 +701,7 @@ export function CampaignTeamPage() {
                 </h2>
 
                 <p className="mt-2 text-sm leading-6 text-slate-500">
-                  The user must already
-                  have an account.
+                  The user must already have opened BrandComplianceAI at least once to synchronize their account.
                 </p>
 
                 <div className="mt-5">
@@ -809,10 +809,7 @@ export function CampaignTeamPage() {
                 </h2>
 
                 <p className="mt-2 text-sm leading-6 text-slate-500">
-                  Only the campaign
-                  Owner or an Admin can
-                  change team
-                  membership.
+                  {team.campaign.archivedAt ? "This campaign is archived. Restore it before changing membership." : "Only the campaign Owner or an Admin can change team membership."}
                 </p>
               </CardContent>
             </Card>
