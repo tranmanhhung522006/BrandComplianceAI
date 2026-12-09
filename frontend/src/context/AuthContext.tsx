@@ -53,6 +53,57 @@ function wordpressAuthHeaders(): HeadersInit {
     : {}
 }
 
+// Bound the complete session handshake, including response-body parsing.
+// The WordPress exchange itself permits a 20-second upstream request.
+const SESSION_TIMEOUT_MS = 30_000
+
+async function sessionJson<T>(
+  endpoint: string,
+  stage: string,
+  deadline: number,
+  options: RequestInit = {},
+  allowUnauthorized = false,
+): Promise<T | null> {
+  const remaining = deadline - Date.now()
+  const timeoutMessage = stage + " timed out. Please retry the connection."
+  if (remaining <= 0) throw new Error(timeoutMessage)
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(timeoutMessage))
+      controller.abort()
+    }, remaining)
+  })
+  const request = async (): Promise<T | null> => {
+    let response: Response
+    try {
+      response = await fetch(`${API_URL}${endpoint}`, {
+        ...options,
+        credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
+      })
+    } catch {
+      if (controller.signal.aborted) throw new Error(timeoutMessage)
+      throw new Error(stage + " could not reach the server.")
+    }
+    if (allowUnauthorized && response.status === 401) return null
+    if (!response.ok) throw new Error(stage + " failed (HTTP " + response.status + ").")
+    try {
+      return await response.json() as T
+    } catch {
+      if (controller.signal.aborted) throw new Error(timeoutMessage)
+      throw new Error(stage + " returned an invalid response.")
+    }
+  }
+  try {
+    return await Promise.race([request(), timeout])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 export type CampaignRole =
   | "MAKER"
   | "CHECKER"
@@ -165,41 +216,14 @@ export function AuthProvider({
   const [sessionError, setSessionError] = useState<string | null>(null)
 
   const pendingRefresh = useRef<Promise<void> | null>(null)
-  const loadCurrentUser =
-    useCallback(
-      async () => {
-        const response =
-          await fetch(
-            `${API_URL}/auth/me`,
-            {
-              credentials:
-                "include",
-              cache: "no-store",
-            },
-          )
-
-        if (
-          response.status ===
-          401
-        ) {
-          return null
-        }
-
-        if (!response.ok) {
-          throw new Error(
-            "Could not load session",
-          )
-        }
-
-        const data =
-          (await response.json()) as AuthUser
-
-        return normalizeUser(
-          data,
-        )
-      },
-      [],
-    )
+  const loadCurrentUser = useCallback(async (deadline: number) => {
+    const data = await sessionJson<AuthUser>("/auth/me", "Application session check", deadline, {}, true)
+    if (!data) return null
+    if (!Number.isInteger(data.id) || typeof data.email !== "string" || !data.email.trim()) {
+      throw new Error("Application session check returned an invalid account.")
+    }
+    return normalizeUser(data)
+  }, [])
 
   const refreshSession = useCallback((): Promise<void> => {
     if (pendingRefresh.current) return pendingRefresh.current
@@ -208,29 +232,30 @@ export function AuthProvider({
     setSessionError(null)
     const run = (async () => {
       try {
+        const deadline = Date.now() + SESSION_TIMEOUT_MS
         if (!WORDPRESS_SSO_ENABLED) {
-          setUser(await loadCurrentUser())
+          setUser(await loadCurrentUser(deadline))
           return
         }
         // Always establish the current WordPress identity BEFORE trusting a backend cookie.
         sessionNonce = null
-        const bootstrap = await fetch(`${API_URL}/auth/wordpress/bootstrap`, {
-          credentials: "include", cache: "no-store",
-        })
-        if (!bootstrap.ok) throw new Error("WordPress session unavailable (" + bootstrap.status + ")")
-        const identity = await bootstrap.json() as { nonce?: string; email?: string }
-        if (!identity.nonce || !identity.email) throw new Error("Invalid WordPress session response")
+        const identity = await sessionJson<{ nonce?: string; email?: string }>(
+          "/auth/wordpress/bootstrap", "WordPress session check", deadline,
+        )
+        if (typeof identity?.nonce !== "string" || !identity.nonce ||
+            typeof identity.email !== "string" || !identity.email) {
+          throw new Error("Invalid WordPress session response")
+        }
         sessionNonce = identity.nonce
-        const response = await fetch(`${API_URL}/auth/wordpress/session`, {
-          method: "POST", credentials: "include", cache: "no-store", headers: wordpressAuthHeaders(),
-        })
-        if (!response.ok) throw new Error("Could not connect WordPress session (" + response.status + ")")
-        const payload = await response.json() as { user?: AuthUser }
-        const expected = payload.user
+        const payload = await sessionJson<{ user?: AuthUser }>(
+          "/auth/wordpress/session", "WordPress to application connection", deadline,
+          { method: "POST", headers: wordpressAuthHeaders() },
+        )
+        const expected = payload?.user
         if (!expected || !Number.isInteger(expected.id) || expected.email?.toLowerCase() !== identity.email.toLowerCase()) {
           throw new Error("WordPress account mismatch")
         }
-        const current = await loadCurrentUser()
+        const current = await loadCurrentUser(deadline)
         if (!current || current.id !== expected.id || current.email?.toLowerCase() !== identity.email.toLowerCase()) {
           throw new Error("Application account mismatch; reconnect through WordPress")
         }
