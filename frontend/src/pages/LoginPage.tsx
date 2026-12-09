@@ -117,7 +117,7 @@ export function LoginPage() {
             <div className="flex size-12 items-center justify-center rounded-xl bg-blue-600"><ShieldCheck className="size-6 text-white" /></div>
             <h1 className="text-2xl font-semibold tracking-tight">Reconnect your session</h1>
             <p className="text-sm leading-6 text-slate-600">Brand Compliance uses your WordPress account. No separate password is required.</p>
-            {sessionError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Your application session could not be connected. Try reconnecting or sign in again.</p>}
+            {sessionError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{sessionError} Try reconnecting or sign in again.</p>}
             <Button className="w-full" onClick={() => void refreshSession()}>Retry connection</Button>
             <a className="block rounded-lg border border-slate-200 px-4 py-2 text-center text-sm font-medium text-blue-700 hover:bg-blue-50" href={wordpressLoginUrl()}>Return to WordPress sign-in</a>
           </CardContent>
@@ -199,9 +199,9 @@ export function LoginPage() {
               />
             </div>
 
-            {error && (
+            {(error || sessionError) && (
               <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-                {error}
+                {error || sessionError}
               </div>
             )}
 
