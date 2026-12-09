@@ -14,6 +14,7 @@ check(!bca_iso_matches(1, 'wp-admin-session', 'changed-token', $binding, $key), 
 check(!bca_iso_matches(0, '', 'admin-jwt', $binding, $key), 'Logged out user must fail');
 check(!bca_iso_matches(1, 'wp-admin-session', 'admin-jwt', '', $key), 'Unbound token must fail');
 check(bca_iso_private_path('/api/auth/me') && bca_iso_private_path('/api/assets') && bca_iso_private_path('/app/') && bca_iso_private_path('/wp-login.php'), 'Private endpoints must not be cached');
+check(bca_iso_private_path('/app/assets/123'), 'Asset details HTML must not be cached');
 check(!bca_iso_private_path('/app/assets/index-abc.js'), 'Static hashed assets may remain cacheable');
 // Report results after bootstrap tests so cookie headers remain writable.
 
