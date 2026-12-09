@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Rocket,
+  Plus,
   ShieldCheck,
   X,
   Upload,
@@ -48,6 +49,7 @@ export function AppSidebar({
   const navigation = [
     {name:"Overview",icon:LayoutDashboard,path:"/"},
     {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
+    ...(user.canCreateCampaign ? [{name:"New campaign",icon:Plus,path:"/campaigns/new"}] : []),
     ...(available.includes("MAKER")?[...(!available.includes("ADMIN")?[{name:"My Assets",icon:FileCheck2,path:"/assets"}]:[]),{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
     ...(available.includes("CHECKER")?[{name:"Reviews",icon:ClipboardCheck,path:"/reviews"}]:[]),
     ...(available.includes("ADMIN")?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"}]:[]),
@@ -68,7 +70,7 @@ export function AppSidebar({
       .slice(0, 2)
       .toUpperCase()
 
-  const workspaceLabel=available.length===1?available[0]+" WORKSPACE":"WORKSPACE"
+  const workspaceLabel=user.canCreateCampaign?"OWNER WORKSPACE":available.length===1?available[0]+" WORKSPACE":"WORKSPACE"
 
   async function handleLogout() {
     onMobileClose()
@@ -133,8 +135,7 @@ export function AppSidebar({
                     item.path
                   }
                   end={
-                    item.path ===
-                    "/"
+                    item.path === "/" || (item.path === "/campaigns" && user.canCreateCampaign)
                   }
                   onClick={
                     onMobileClose
