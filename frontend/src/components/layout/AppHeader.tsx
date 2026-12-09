@@ -26,10 +26,8 @@ interface AppHeaderProps {
 function getPageTitle(
   pathname: string,
 ) {
-  if (pathname === "/enterprise") return "Workflow & Insights"
-  if (pathname === "/owner") return "System overview"
+  if (pathname === "/owner") return "Overview"
   if (pathname === "/owner/users") return "User directory"
-  if (pathname === "/owner/campaigns") return "Campaign portfolio"
   if (pathname === "/admin/evaluation") return "AI Evaluation"
   if (
     pathname ===
