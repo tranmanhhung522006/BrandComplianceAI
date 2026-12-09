@@ -54,7 +54,7 @@ function wordpressAuthHeaders(): HeadersInit {
 
 // Bound the complete session handshake, including response-body parsing.
 // The WordPress exchange itself permits a 20-second upstream request.
-const SESSION_TIMEOUT_MS = 45_000
+const SESSION_TIMEOUT_MS = 30_000
 
 class SessionHttpError extends Error {
   readonly status: number
