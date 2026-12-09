@@ -127,13 +127,87 @@ function bca_iso_exchange() {
     bca_iso_no_cache();
     wp_send_json(['user' => $identity], 200);
 }
+// Reuse only a session bound to the current WordPress login. Never trust
+// a browser-supplied identity or return a cached backend user.
+function bca_iso_bootstrap($reuse) {
+    bca_iso_require_login();
+    $email = strtolower(trim(wp_get_current_user()->user_email));
+    $result = ['nonce' => wp_create_nonce('bca_wordpress_auth'), 'email' => $email];
+    if (!$reuse) wp_send_json($result, 200);
+
+    $result['user'] = null;
+    $token = $_COOKIE['bca_session'] ?? '';
+    if (!is_string($token) || !preg_match('/^[A-Za-z0-9._-]+$/D', $token) ||
+        !bca_iso_matches(get_current_user_id(), wp_get_session_token(), $token, $_COOKIE['bca_wp_binding'] ?? '', wp_salt('auth'))) {
+        bca_iso_clear();
+        wp_send_json($result, 200);
+    }
+    $backend = defined('BCA_BACKEND_URL') ? BCA_BACKEND_URL :
+        (function_exists('bca_backend_url') ? bca_backend_url() : '');
+    if (!is_string($backend) || wp_parse_url($backend, PHP_URL_SCHEME) !== 'https') {
+        bca_iso_error(503, 'WordPress SSO configuration unavailable');
+    }
+    $response = wp_remote_get(rtrim($backend, '/') . '/auth/me', [
+        'timeout' => 20, 'redirection' => 0, 'sslverify' => true,
+        'headers' => ['Cookie' => 'bca_session=' . $token, 'Accept' => 'application/json'],
+    ]);
+    if (is_wp_error($response)) bca_iso_error(502, 'Backend session check unavailable');
+    $status = wp_remote_retrieve_response_code($response);
+    if ($status === 401) {
+        bca_iso_clear();
+        wp_send_json($result, 200);
+    }
+    if ($status !== 200) bca_iso_error(502, 'Backend session check failed');
+    $user = json_decode(wp_remote_retrieve_body($response), true);
+    if (!is_array($user) || !isset($user['id'], $user['email']) ||
+        !is_int($user['id']) || $user['id'] <= 0 || !is_string($user['email']) ||
+        strtolower($user['email']) !== $email) {
+        bca_iso_clear();
+        bca_iso_error(401, 'Backend identity mismatch');
+    }
+    $result['user'] = $user;
+    wp_send_json($result, 200);
+}
+
+// Serve the frontend shell after WordPress login even when the app cookie is
+// absent. The old integration otherwise redirects to a blocking legacy SSO
+// callback before React can render. Protected API routes remain guarded.
+add_action('template_redirect', function () {
+    if (!get_query_var('bca_app') || !is_user_logged_in() ||
+        !wp_get_session_token() || !empty($_COOKIE['bca_session']) ||
+        !defined('BCA_PLUGIN_DIR') || !function_exists('bca_send_file')) return;
+
+    $dist = realpath(BCA_PLUGIN_DIR . 'dist');
+    if (!$dist) return;
+    $requested = (string) get_query_var('bca_path');
+    if ($requested !== '') {
+        $candidate = realpath($dist . DIRECTORY_SEPARATOR . $requested);
+        if ($candidate && is_file($candidate) &&
+            strpos($candidate, $dist . DIRECTORY_SEPARATOR) === 0 &&
+            strpos($requested, 'assets/') === 0) {
+            bca_send_file($candidate);
+            exit;
+        }
+    }
+    $index = $dist . DIRECTORY_SEPARATOR . 'index.html';
+    if (!is_file($index)) return;
+    $html = file_get_contents($index);
+    if (!is_string($html)) return;
+    $html = str_replace('<head>', '<head><base href="' . esc_url(home_url('/app/')) .
+        '"><meta name="bca-wp-nonce" content="' . esc_attr(wp_create_nonce('bca_wordpress_auth')) .
+        '">', $html);
+    bca_iso_no_cache();
+    header('Content-Type: text/html; charset=utf-8');
+    echo $html;
+    exit;
+}, -1);
+
 add_action('init', function () {
     $path = bca_iso_path();
     if (bca_iso_private_path($path)) bca_iso_no_cache();
     if ($path === '/api/auth/wordpress/bootstrap') {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') bca_iso_error(405, 'Method not allowed');
-        bca_iso_require_login();
-        wp_send_json(['nonce' => wp_create_nonce('bca_wordpress_auth'), 'email' => strtolower(trim(wp_get_current_user()->user_email))], 200);
+        bca_iso_bootstrap(($_GET['reuse'] ?? '') === '1');
     }
     if ($path === '/api/auth/wordpress/session') bca_iso_exchange();
     if ($path === '/api/auth/wordpress/logout') {
@@ -151,6 +225,13 @@ add_action('init', function () {
     }
     if ($path === '/api' || strpos($path, '/api/') === 0) {
         bca_iso_require_login();
+        // A modern frontend pins its API calls to its verified WP session.
+        // A stale tab must never perform a request under a newly signed-in account.
+        // Old frontend builds without this header retain the original binding guard.
+        $nonce = $_SERVER['HTTP_X_BCA_WP_NONCE'] ?? null;
+        if ($nonce !== null && (!is_string($nonce) || !wp_verify_nonce($nonce, 'bca_wordpress_auth'))) {
+            bca_iso_error(401, 'Application tab session changed');
+        }
         if (!bca_iso_matches(get_current_user_id(), wp_get_session_token(), $_COOKIE['bca_session'] ?? '', $_COOKIE['bca_wp_binding'] ?? '', wp_salt('auth'))) {
             bca_iso_clear();
             bca_iso_error(401, 'Application session does not match WordPress account');
