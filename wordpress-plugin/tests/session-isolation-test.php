@@ -32,7 +32,7 @@ $GLOBALS['bca_test_backend_status'] = 200;
 $GLOBALS['bca_test_backend_email'] = 'admin@example.test';
 function is_user_logged_in() { return $GLOBALS['bca_test_user_id'] > 0; }
 function wp_get_session_token() { return $GLOBALS['bca_test_wp_token']; }
-function wp_get_current_user() { return (object)['user_email' => 'admin@example.test']; }
+function wp_get_current_user() { return (object)['user_email' => 'admin@example.test', 'ID' => $GLOBALS['bca_test_user_id'], 'display_name' => 'Admin', 'user_login' => 'admin']; }
 function get_current_user_id() { return $GLOBALS['bca_test_user_id']; }
 function wp_create_nonce($action) { return 'fresh-test-nonce'; }
 function wp_salt($scheme) { return 'test-only-key'; }
@@ -95,4 +95,45 @@ $GLOBALS['bca_test_backend_email'] = 'another@example.test';
 $result = bootstrap_result(true);
 check($result->status === 401 && !isset($_COOKIE['bca_session']), 'Backend identity mismatch must fail closed');
 
-echo "Fast session bootstrap tests passed.\n";
+// Test the combined POST: same nonce guard, no separate bootstrap or /me
+// after a successful new exchange.
+define('BCA_WORDPRESS_SSO_SECRET', 'test-exchange-secret');
+define('DAY_IN_SECONDS', 86400);
+function wp_verify_nonce($nonce, $action) { return $nonce === 'fresh-test-nonce' && $action === 'bca_wordpress_auth'; }
+function wp_remote_post($url, $args) {
+    $GLOBALS['bca_test_exchange_calls']++;
+    check($url === 'https://backend.example.test/auth/wordpress/exchange', 'Expected signed exchange endpoint');
+    $h = $args['headers'];
+    check($h['X-BCA-WP-Email'] === 'admin@example.test', 'Exchange must use WP identity');
+    check(hash_equals(hash_hmac('sha256', implode("\n", [$h['X-BCA-WP-Timestamp'], $h['X-BCA-WP-User-ID'], $h['X-BCA-WP-Email'], $h['X-BCA-WP-Name-B64']]), BCA_WORDPRESS_SSO_SECRET), $h['X-BCA-WP-Signature']), 'Exchange must be signed');
+    return ['status' => 201, 'body' => json_encode(['user' => ['id' => 1, 'email' => 'admin@example.test', 'name' => 'Admin', 'campaignMemberships' => [], 'campaignsOwned' => [], 'canCreateCampaign' => true]])];
+}
+function wp_remote_retrieve_cookie_value($response, $name) { return $name === 'bca_session' ? 'new-jwt' : ''; }
+function connect_result() {
+    try { bca_iso_exchange(true); }
+    catch (BcaTestResponse $response) { return $response; }
+    throw new Exception('Expected JSON response');
+}
+$GLOBALS['bca_test_exchange_calls'] = 0;
+$GLOBALS['bca_test_backend_calls'] = 0;
+$GLOBALS['bca_test_backend_status'] = 200;
+$GLOBALS['bca_test_backend_email'] = 'admin@example.test';
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_SERVER['HTTP_X_BCA_WP_NONCE'] = 'fresh-test-nonce';
+valid_test_cookies();
+$result = connect_result();
+check($result->status === 200 && $result->data['nonce'] === 'fresh-test-nonce' && $result->data['user']['id'] === 1, 'Combined endpoint must return verified user and nonce');
+check($GLOBALS['bca_test_backend_calls'] === 1 && $GLOBALS['bca_test_exchange_calls'] === 0, 'Bound session must not exchange again');
+$_COOKIE = [];
+$result = connect_result();
+check($result->status === 200 && $result->data['user']['canCreateCampaign'] === true, 'New session must return authoritative permissions');
+check($GLOBALS['bca_test_backend_calls'] === 1 && $GLOBALS['bca_test_exchange_calls'] === 1, 'Fresh session requires only exchange');
+valid_test_cookies();
+$GLOBALS['bca_test_backend_status'] = 401;
+$result = connect_result();
+check($result->status === 200 && $GLOBALS['bca_test_backend_calls'] === 2 && $GLOBALS['bca_test_exchange_calls'] === 2, 'Expired backend session must reconnect once');
+$_SERVER['HTTP_X_BCA_WP_NONCE'] = 'stale-nonce';
+$result = connect_result();
+check($result->status === 403 && $GLOBALS['bca_test_backend_calls'] === 2 && $GLOBALS['bca_test_exchange_calls'] === 2, 'Stale nonce cannot query or exchange a session');
+
+echo "Fast session bootstrap and combined connection tests passed.\n";
