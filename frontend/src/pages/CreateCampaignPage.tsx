@@ -81,7 +81,7 @@ export function CreateCampaignPage() {
     "Signed-in user"
 
   async function handleCreate() {
-    if(!user?.canCreateCampaign){setError("Campaign creation requires explicit permission.");return}
+    if(!user?.canCreateCampaign){setError("Only the System Owner can create a campaign.");return}
     if (!name.trim()) {
       setError(
         "Campaign name is required.",
@@ -126,7 +126,7 @@ export function CreateCampaignPage() {
     }
   }
 
-  if(!user?.canCreateCampaign)return <div className="p-8"><h2 className="text-xl font-semibold">Campaign creation is restricted</h2><p className="my-3 text-sm text-slate-500">Campaign creation requires explicit permission.</p><Button onClick={()=>navigate("/campaigns")}>Back to campaigns</Button></div>
+  if(!user?.canCreateCampaign)return <div className="p-8"><h2 className="text-xl font-semibold">Campaign creation is restricted</h2><p className="my-3 text-sm text-slate-500">Only the System Owner can create a campaign.</p><Button onClick={()=>navigate("/campaigns")}>Back to campaigns</Button></div>
   if (createdCampaign) {
     return (
       <div className="mx-auto max-w-[850px] p-6 lg:p-8">
