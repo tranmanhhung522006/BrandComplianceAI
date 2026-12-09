@@ -454,7 +454,7 @@ export class ReviewsService {
           ...(ownerWorkflow ? { OR: [
             { asset: { campaign: { ownerId: checkerId, archivedAt: null } } },
             { uploadedById: { not: checkerId }, OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
-              asset: { campaignId: { in: campaignIds }, campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } } },
+              asset: { campaignId: { in: campaignIds }, campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } } } },
           ] } : {
             uploadedById: { not: checkerId },
             OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
