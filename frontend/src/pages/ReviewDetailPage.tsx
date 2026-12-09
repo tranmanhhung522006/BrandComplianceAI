@@ -522,15 +522,19 @@ export function ReviewDetailPage() {
       return
     }
 
+    if (decision === "APPROVED" && version.aiCheckResults.some(result => {
+      const choice = checkDecisions[result.id] ?? "ACCEPT_AI"
+      return choice === "OVERRIDE_FAIL" || (choice === "ACCEPT_AI" && result.score <= 30)
+    })) {
+      setError("Resolve failed checks with a documented override before approving.")
+      return
+    }
     const missingOverrideComment =
       version.aiCheckResults.find(
         (
           result,
         ) => {
-          const checkDecision =
-            checkDecisions[
-              result.id
-            ]
+          const checkDecision = checkDecisions[result.id] ?? "ACCEPT_AI"
 
           if (
             checkDecision ===
