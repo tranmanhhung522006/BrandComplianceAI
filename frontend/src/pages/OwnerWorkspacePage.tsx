@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Link, Navigate } from "react-router-dom"
 import { ArrowRight, FileImage, FolderKanban, Plus, RefreshCw, Rocket, Search, Users } from "lucide-react"
-import {useWorkspace} from "@/context/WorkspaceContext"
 import { useAuth, WORDPRESS_SSO_ENABLED } from "@/context/AuthContext"
 import { Button } from "@/components/ui/button"
 import { MetricCard } from "@/components/dashboard/MetricCard"
@@ -65,7 +64,6 @@ function Distribution({title,description,labels,counts}: {title:string;descripti
 function Overview() {
   const resource = useResource(ownerApi.overview)
   const data = resource.data
-  const {available}=useWorkspace()
   const [portfolioRevision,setPortfolioRevision]=useState(0)
   function refresh() {resource.refresh();setPortfolioRevision(v=>v+1)}
   return <><PageHeading view="overview" {...resource} refresh={refresh}/><ResultState loading={resource.loading} error={resource.error} retry={resource.refresh}>{data && <>
@@ -76,11 +74,6 @@ function Overview() {
       <MetricCard title="Released versions" value={number(data.releases)} description={number(data.reviews)+" recorded review decisions"} icon={Rocket}/>
     </div>
   </>}</ResultState>
-    <section className={panel+" p-4"}><h3 className="mb-3 text-sm font-semibold">Campaign tools</h3>{available.length>0&&<nav aria-label="Campaign tools" className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
-        {available.includes("MAKER")&&<>{!available.includes("ADMIN")&&<Link className={linkClass} to="/assets">My assets</Link>}<Link className={linkClass} to="/upload">Upload artwork</Link></>}
-        {available.includes("CHECKER")&&<Link className={linkClass} to="/reviews">Reviews</Link>}
-        {available.includes("ADMIN")&&<><Link className={linkClass} to="/assets">Assets</Link><Link className={linkClass} to="/admin/releases">Release queue</Link><Link className={linkClass} to="/admin/compliance">Compliance</Link><Link className={linkClass} to="/admin/audit">Audit &amp; governance</Link></>}
-      </nav>}</section>
     <Portfolio key={portfolioRevision}/>
     <details className={panel+" p-4"}><summary className="cursor-pointer text-sm font-medium">More statistics</summary><div className="mt-4 space-y-4">
       {data&&<><p className="text-sm text-slate-600">{number(data.policies)} active policy documents</p><div className="grid gap-4 lg:grid-cols-2">

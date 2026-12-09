@@ -15,4 +15,4 @@
 - The configured System Owner inherits Maker, Checker and Admin capabilities within campaigns they own, without changing the CampaignRole enum or membership records. Legacy campaigns owned by other accounts retain their existing access rules.
 - System Owner may upload, annotate, approve/reject their own artwork and release approved versions. They may review an owned campaign's pending artwork even when a Checker is assigned. Audit details record ownerWorkflow, selfReview and previousAssignedCheckerId. Every AI check still requires a decision; override reasons, archived-campaign restrictions and release integrity checks remain mandatory.
 - Ordinary Maker, Checker and Admin permissions and separation-of-duties rules are unchanged. Owner self-review is an explicit governance exception, not independent review.
-- The Owner sidebar remains Overview, Campaigns and User Directory; operational actions are available under Campaign tools in Overview.
+- The Owner sidebar exposes Overview, Campaigns, User Directory, Assets, Upload Artwork, Reviews, Release Queue, Compliance and Audit & Governance. The duplicate Campaign tools links are removed from Overview.
