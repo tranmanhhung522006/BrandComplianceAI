@@ -9,6 +9,8 @@ import {
   LogOut,
   Rocket,
   Plus,
+  Users,
+  Building2,
   ShieldCheck,
   X,
   Upload,
@@ -47,7 +49,7 @@ export function AppSidebar({
   }
 
   const navigation = [
-    {name:"Overview",icon:LayoutDashboard,path:"/"},
+    ...(user.canCreateCampaign ? [{name:"System Overview",icon:LayoutDashboard,path:"/owner"},{name:"User Directory",icon:Users,path:"/owner/users"},{name:"Campaign Portfolio",icon:Building2,path:"/owner/campaigns"},{name:"Campaign Overview",icon:LayoutDashboard,path:"/"}] : [{name:"Overview",icon:LayoutDashboard,path:"/"}]),
     {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
     ...(user.canCreateCampaign ? [{name:"New campaign",icon:Plus,path:"/campaigns/new"}] : []),
     ...(available.includes("MAKER")?[...(!available.includes("ADMIN")?[{name:"My Assets",icon:FileCheck2,path:"/assets"}]:[]),{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
@@ -135,7 +137,7 @@ export function AppSidebar({
                     item.path
                   }
                   end={
-                    item.path === "/" || (item.path === "/campaigns" && user.canCreateCampaign)
+                    item.path === "/" || item.path === "/owner" || (item.path === "/campaigns" && user.canCreateCampaign)
                   }
                   onClick={
                     onMobileClose

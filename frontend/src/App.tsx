@@ -1,3 +1,4 @@
+import { OwnerWorkspacePage } from "@/pages/OwnerWorkspacePage"
 import { EvaluationPage } from "@/pages/EvaluationPage"
 import { EnterprisePage } from "@/pages/EnterprisePage"
 import {
@@ -132,6 +133,9 @@ function AppRoutes() {
             }
           />
 
+          <Route path="/owner" element={<OwnerWorkspacePage view="overview" />} />
+          <Route path="/owner/users" element={<OwnerWorkspacePage view="users" />} />
+          <Route path="/owner/campaigns" element={<OwnerWorkspacePage view="campaigns" />} />
           <Route path="/enterprise" element={<EnterprisePage />} />
           <Route
             path="/assets"

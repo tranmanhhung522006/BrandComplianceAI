@@ -25,4 +25,4 @@ jobs:
       - run: npm ci
       - run: npx prisma generate --schema prisma/schema.prisma
       - run: npm run build
-      - run: npx vitest run src/auth/campaign-creation.spec.ts src/auth/campaign-rbac.spec.ts src/ai/scoring-recheck.spec.ts src/ai/evidence-validation.spec.ts src/ai/scoring-rubric.spec.ts src/ai/policy-extraction.spec.ts src/enterprise/enterprise.metrics.spec.ts
+      - run: npx vitest run src/auth/campaign-creation.spec.ts src/auth/campaign-rbac.spec.ts src/ai/scoring-recheck.spec.ts src/ai/evidence-validation.spec.ts src/ai/scoring-rubric.spec.ts src/ai/policy-extraction.spec.ts src/enterprise/enterprise.metrics.spec.ts src/owner/owner.service.spec.ts
