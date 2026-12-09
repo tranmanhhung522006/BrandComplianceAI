@@ -366,6 +366,7 @@ export function AuthProvider({
       () => {
         const roleSet =
           new Set<CampaignRole>()
+        if (user?.canCreateCampaign) { roleSet.add("MAKER"); roleSet.add("CHECKER"); roleSet.add("ADMIN") }
 
         user?.campaignMemberships.forEach(
           (
@@ -471,7 +472,7 @@ export function AuthProvider({
         }
 
         return (
-          role === "ADMIN"
+          user.canCreateCampaign === true || role === "ADMIN"
         )
       },
       [
