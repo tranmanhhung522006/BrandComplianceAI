@@ -8,6 +8,7 @@ import {
 import {
   AssetVersionStatus,
   CheckType,
+  CampaignRole,
   ScoringJobStatus,
 } from '../generated/prisma/enums.js';
 
@@ -60,6 +61,7 @@ export class ScoringService {
                     select: {
                       id:
                         true,
+                          role: true,
                     },
                   },
                 },
@@ -123,6 +125,15 @@ export class ScoringService {
           versionId,
           userId,
         );
+
+      const campaign = version.asset.campaign;
+      if (campaign.ownerId !== userId && !campaign.members.some(member => member.role === CampaignRole.MAKER || member.role === CampaignRole.ADMIN)) {
+        throw new ForbiddenException('Only Maker, Admin or campaign Owner can start scoring');
+      }
+      // Existing failed jobs must use the bounded retry endpoint.
+      if (await this.prisma.scoringJob.findFirst({ where: { assetVersionId: versionId } })) {
+        throw new BadRequestException('Use retry for an existing scoring job');
+      }
 
       if (
         version.asset.campaign.archivedAt
@@ -729,6 +740,7 @@ export class ScoringService {
                         select: {
                           id:
                             true,
+                          role: true,
                         },
                       },
                     },
@@ -759,16 +771,14 @@ export class ScoringService {
       campaign.ownerId ===
       userId;
 
-    const isMember =
-      campaign.members.length >
-      0;
+    const isMember = campaign.members.some(member => member.role === CampaignRole.MAKER || member.role === CampaignRole.ADMIN);
 
     if (
       !isOwner &&
       !isMember
     ) {
       throw new ForbiddenException(
-        'You do not have access to this scoring job',
+        'Only Maker, Admin or campaign Owner can retry scoring',
       );
     }
 

@@ -86,7 +86,7 @@ export class ReleasesService {
       version.asset.campaign.members[0];
 
     if (
-      membership?.role !==
+      version.asset.campaign.ownerId !== releasedById && membership?.role !==
       CampaignRole.ADMIN
     ) {
       throw new ForbiddenException(
@@ -148,6 +148,7 @@ export class ReleasesService {
 
               status:
                 AssetVersionStatus.APPROVED,
+              asset: { campaign: { archivedAt: null, OR: [{ ownerId: releasedById }, { members: { some: { userId: releasedById, role: CampaignRole.ADMIN } } }] } },
             },
 
             data: {
@@ -161,7 +162,7 @@ export class ReleasesService {
           1
         ) {
           throw new BadRequestException(
-            'This version has already been released by another request',
+            'Release is no longer available. Refresh the queue.',
           );
         }
 

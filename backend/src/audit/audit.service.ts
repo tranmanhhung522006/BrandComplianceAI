@@ -67,6 +67,7 @@ export class AuditService {
               members: {
                 some: {
                   userId,
+                  role: 'ADMIN',
                 },
               },
             },

@@ -57,16 +57,17 @@ export class EnterpriseService {
       this.db.assetVersion.findMany({where:{assetId:v.assetId},select:versionSelect,orderBy:{versionNumber:'desc'},take:100}),
       this.db.reviewAnnotation.findMany({where:{assetVersionId:id},select:{id:true,x:true,y:true,body:true,createdAt:true,author:{select:person}},orderBy:{id:'desc'},take:200})
     ]);
-    return {id,assetId:v.assetId,name:v.asset.name,versions,annotations,canAnnotate:!v.asset.campaign.archivedAt&&v.status==='IN_REVIEW'&&v.uploadedById!==userId&&v.asset.campaign.members[0]?.role==='CHECKER'&&Boolean(v.mimeType?.startsWith('image/'))};
+    const canReview=!v.asset.campaign.archivedAt&&v.status==='IN_REVIEW'&&v.uploadedById!==userId&&v.asset.campaign.members[0]?.role==='CHECKER'&&(v.assignedCheckerId===null||v.assignedCheckerId===userId);
+    return {id,assetId:v.assetId,name:v.asset.name,versions,annotations,canReview,canAnnotate:canReview&&Boolean(v.mimeType?.startsWith('image/'))};
   }
   async annotate(id:number,userId:number,raw:unknown) {
     const v=await this.accessibleVersion(id,userId);
-    if(v.asset.campaign.archivedAt||v.status!=='IN_REVIEW'||v.uploadedById===userId||v.asset.campaign.members[0]?.role!=='CHECKER'||!v.mimeType?.startsWith('image/')) throw new ForbiddenException('Only an eligible Checker can annotate an image in review');
+    if(v.asset.campaign.archivedAt||v.status!=='IN_REVIEW'||v.uploadedById===userId||v.asset.campaign.members[0]?.role!=='CHECKER'||(v.assignedCheckerId!==null&&v.assignedCheckerId!==userId)||!v.mimeType?.startsWith('image/')) throw new ForbiddenException('Only an eligible Checker can annotate an image in review');
     const b=raw as {x?:unknown;y?:unknown;body?:unknown}|null;
     if(!b||!validPoint(b.x,b.y)||typeof b.body!=='string'||!b.body.trim()||b.body.trim().length>1000) throw new BadRequestException('Invalid annotation');
     const body=b.body.trim();
     return this.db.$transaction(async tx=>{
-      const eligible=await tx.assetVersion.findFirst({where:{id,status:'IN_REVIEW',uploadedById:{not:userId},asset:{campaign:{archivedAt:null,members:{some:{userId,role:'CHECKER'}}}}}});
+      const eligible=await tx.assetVersion.findFirst({where:{id,status:'IN_REVIEW',uploadedById:{not:userId},OR:[{assignedCheckerId:null},{assignedCheckerId:userId}],asset:{campaign:{archivedAt:null,members:{some:{userId,role:'CHECKER'}}}}}});
       if(!eligible) throw new ForbiddenException('Review no longer available');
       const count=await tx.reviewAnnotation.count({where:{assetVersionId:id}});
       if(count>=200) throw new BadRequestException('Annotation limit reached');

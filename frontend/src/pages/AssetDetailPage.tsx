@@ -1,3 +1,4 @@
+import { useAuth } from "@/context/AuthContext"
 import { InlineArtwork } from "@/components/final/InlineArtwork"
 import {
   useCallback,
@@ -46,6 +47,8 @@ import {
 import {
   getAssets,
   getVersionScoring,
+  retryScoringJob,
+  startVersionScoring,
   openAssetVersionFile,
 } from "@/services/api"
 
@@ -170,10 +173,7 @@ function shouldPoll(
   status?: AssetStatus,
 ) {
   return (
-    status ===
-      "DRAFT" ||
-    status ===
-      "SCORING"
+    status === "SCORING"
   )
 }
 
@@ -318,6 +318,8 @@ function EvidenceBlock({
   )
 }
 export function AssetDetailPage() {
+  const {canManageAssets,canAdminCampaign} = useAuth()
+  const [recovering,setRecovering] = useState(false)
   const navigate =
     useNavigate()
 
@@ -765,8 +767,7 @@ export function AssetDetailPage() {
 
   const effectiveStatus:
     AssetStatus | undefined =
-    scoring?.status ??
-    selectedVersion?.status
+    (scoring?.id === selectedVersion?.id ? scoring?.status : undefined) ?? selectedVersion?.status
 
   const isSelectedLatest =
     selectedVersion?.id ===
@@ -974,6 +975,20 @@ export function AssetDetailPage() {
       previousAiResults,
     ])
 
+  async function recoverScoring() {
+    if (!selectedVersion || recovering) return
+    setRecovering(true)
+    setError(null)
+    try {
+      if (latestJob?.status === "FAILED") await retryScoringJob(latestJob.id)
+      else await startVersionScoring(selectedVersion.id)
+      await loadAsset(true)
+      await loadVersionDetails(selectedVersion)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to restart scoring.")
+    } finally { setRecovering(false) }
+  }
+
   async function handleRefresh() {
     try {
       setRefreshing(
@@ -1149,6 +1164,8 @@ export function AssetDetailPage() {
         )}
       </section>
 
+      {canManageAssets(asset.campaignId) && !asset.campaign.archivedAt && <div className="mb-6 flex justify-end"><Button onClick={()=>navigate("/upload?assetId="+asset.id)} className="rounded-xl bg-blue-600 hover:bg-blue-700">{asset.versions.length ? "Upload new version" : "Upload artwork"}</Button></div>}
+      {selectedVersion && scoring?.id === selectedVersion.id && effectiveStatus === "DRAFT" && !asset.campaign.archivedAt && (canManageAssets(asset.campaignId)||canAdminCampaign(asset.campaignId)) && (!latestJob || latestJob.status === "FAILED") && <section className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4"><h3 className="font-semibold text-amber-900">{latestJob ? "AI scoring failed" : "Scoring has not started"}</h3><p className="mt-1 text-sm text-amber-800">{latestJob?.errorMessage || "Start scoring to submit this version for review."}</p>{latestJob && latestJob.retryCount >= 3 ? <p className="mt-2 text-sm text-amber-900">Retry limit reached. Contact the campaign Admin or upload a corrected file.</p> : <Button className="mt-3" disabled={recovering} onClick={()=>void recoverScoring()}>{recovering?"Submitting…":latestJob?"Retry scoring":"Start scoring"}</Button>}</section>}
       {previousVersion && selectedVersion && <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="font-semibold">Revision checklist</h3><p className="mt-1 text-sm text-slate-500">Compare advisory results across versions. Only a Checker can confirm that an issue is resolved.</p><div className="mt-4 grid gap-3 sm:grid-cols-3">{comparisonRows.map(row=><div key={row.checkType} className="rounded-lg border border-slate-200 p-3"><p className="text-sm font-medium">{getCheckName(row.checkType)}</p><p className="mt-2 text-xs text-slate-500">{row.previousLabel} → {row.currentLabel}</p><p className="mt-2 text-sm font-medium">{!row.current||!row.previous?"Awaiting comparable results":row.previous.score<71&&row.current.score>=71?"Potentially addressed":row.current.score<71&&row.previous.score>=71?"New concern":row.current.score<71?"Needs Checker review":"Likely pass in both"}</p></div>)}</div></section>}
       {error && (
         <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">

@@ -29,6 +29,7 @@ export interface CampaignTeamResponse {
   campaign: {
     id: number
     name: string
+    archivedAt?: string | null
 
     owner: TeamUser & {
       role: "OWNER"
@@ -69,6 +70,7 @@ async function getErrorMessage(
     )
   }
 
+  if ([502,503,504].includes(response.status)) return `Server temporarily unavailable (HTTP ${response.status}). Refresh the team before retrying to confirm whether the change was saved.`
   return `Request failed (${response.status})`
 }
 

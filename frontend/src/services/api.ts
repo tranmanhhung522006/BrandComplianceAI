@@ -454,3 +454,10 @@ export async function openAssetVersionFile(
 
 export interface MyReviewHistoryItem {id:number;decision:"APPROVED"|"REJECTED";comment:string|null;createdAt:string;assetVersion:{id:number;versionNumber:number;asset:{id:number;name:string;campaign:{id:number;name:string}}}}
 export function getMyReviewHistory(){return request<MyReviewHistoryItem[]>("/reviews/history")}
+
+export function retryScoringJob(jobId: number) {
+  return request<{message:string}>(`/scoring/jobs/${jobId}/retry`,{method:"POST"})
+}
+export function startVersionScoring(versionId: number) {
+  return request<{message:string}>(`/scoring/${versionId}/start`,{method:"POST"})
+}
