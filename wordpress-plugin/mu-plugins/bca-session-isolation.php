@@ -12,7 +12,7 @@ function bca_iso_path() {
 function bca_iso_private_path($path) {
     return $path === '/api' || strpos($path, '/api/') === 0
         || $path === '/wp-login.php' || $path === '/app'
-        || (strpos($path, '/app/') === 0 && strpos($path, '/app/assets/') !== 0);
+        || (strpos($path, '/app/') === 0 && !preg_match('~^/app/assets/[^/]+\\.(?:js|css|woff2?|ttf|png|jpe?g|svg|webp|gif|ico)$~iD', $path));
 }
 if (bca_iso_private_path(bca_iso_path()) && !defined('DONOTCACHEPAGE')) {
     define('DONOTCACHEPAGE', true);
