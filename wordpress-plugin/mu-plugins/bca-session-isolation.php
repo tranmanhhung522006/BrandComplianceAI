@@ -83,10 +83,19 @@ function bca_iso_require_post() {
         bca_iso_error(403, 'Invalid WordPress session nonce');
     }
 }
-function bca_iso_exchange() {
+function bca_iso_exchange($reuse = false) {
     bca_iso_require_post();
     $user = wp_get_current_user();
     $email = strtolower(trim($user->user_email));
+    // One browser round-trip: use the bound session if valid; otherwise
+    // establish a fresh session using the already authenticated WP account.
+    if ($reuse) {
+        $current = bca_iso_reusable_user($email);
+        if ($current !== null) {
+            bca_iso_no_cache();
+            wp_send_json(['user' => $current, 'nonce' => wp_create_nonce('bca_wordpress_auth'), 'email' => $email], 200);
+        }
+    }
     $uid = (string) $user->ID;
     $timestamp = (string) time();
     $name = base64_encode($user->display_name ?: $user->user_login);
@@ -125,22 +134,16 @@ function bca_iso_exchange() {
         bca_iso_error(500, 'Could not establish session cookies');
     }
     bca_iso_no_cache();
-    wp_send_json(['user' => $identity], 200);
+    wp_send_json(['user' => $identity, 'nonce' => wp_create_nonce('bca_wordpress_auth'), 'email' => $email], 200);
 }
 // Reuse only a session bound to the current WordPress login. Never trust
 // a browser-supplied identity or return a cached backend user.
-function bca_iso_bootstrap($reuse) {
-    bca_iso_require_login();
-    $email = strtolower(trim(wp_get_current_user()->user_email));
-    $result = ['nonce' => wp_create_nonce('bca_wordpress_auth'), 'email' => $email];
-    if (!$reuse) wp_send_json($result, 200);
-
-    $result['user'] = null;
+function bca_iso_reusable_user($email) {
     $token = $_COOKIE['bca_session'] ?? '';
     if (!is_string($token) || !preg_match('/^[A-Za-z0-9._-]+$/D', $token) ||
         !bca_iso_matches(get_current_user_id(), wp_get_session_token(), $token, $_COOKIE['bca_wp_binding'] ?? '', wp_salt('auth'))) {
         bca_iso_clear();
-        wp_send_json($result, 200);
+        return null;
     }
     $backend = defined('BCA_BACKEND_URL') ? BCA_BACKEND_URL :
         (function_exists('bca_backend_url') ? bca_backend_url() : '');
@@ -155,7 +158,7 @@ function bca_iso_bootstrap($reuse) {
     $status = wp_remote_retrieve_response_code($response);
     if ($status === 401) {
         bca_iso_clear();
-        wp_send_json($result, 200);
+        return null;
     }
     if ($status !== 200) bca_iso_error(502, 'Backend session check failed');
     $user = json_decode(wp_remote_retrieve_body($response), true);
@@ -165,7 +168,14 @@ function bca_iso_bootstrap($reuse) {
         bca_iso_clear();
         bca_iso_error(401, 'Backend identity mismatch');
     }
-    $result['user'] = $user;
+    return $user;
+}
+
+function bca_iso_bootstrap($reuse) {
+    bca_iso_require_login();
+    $email = strtolower(trim(wp_get_current_user()->user_email));
+    $result = ['nonce' => wp_create_nonce('bca_wordpress_auth'), 'email' => $email];
+    if ($reuse) $result['user'] = bca_iso_reusable_user($email);
     wp_send_json($result, 200);
 }
 
@@ -209,7 +219,7 @@ add_action('init', function () {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') bca_iso_error(405, 'Method not allowed');
         bca_iso_bootstrap(($_GET['reuse'] ?? '') === '1');
     }
-    if ($path === '/api/auth/wordpress/session') bca_iso_exchange();
+    if ($path === '/api/auth/wordpress/session') bca_iso_exchange(($_GET['reuse'] ?? '') === '1');
     if ($path === '/api/auth/wordpress/logout') {
         bca_iso_require_post();
         wp_logout();
