@@ -1,4 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
+import {SYSTEM_OWNER_EMAIL} from './campaign-creation.js';
 import {CampaignsService} from '../campaigns/campaigns.service.js';
 import {AssetsService} from '../assets/assets.service.js';
 describe('campaign service boundaries',()=>{
@@ -37,13 +38,13 @@ describe('owner-only governance',()=>{
    await expect(admin.service.updateMemberRole(2,7,2,'CHECKER')).resolves.toEqual({id:2});
    expect(owner.tx).toHaveBeenCalledOnce();expect(admin.tx).toHaveBeenCalledOnce();
  });
- it('explicit creator without membership receives Owner ADMIN membership',async()=>{
-   vi.stubEnv('CAMPAIGN_ADMIN_EMAILS','creator@example.invalid');
+ it('default System Owner without membership receives Owner ADMIN membership',async()=>{
+   vi.stubEnv('CAMPAIGN_ADMIN_EMAILS','');
    try {
      const create=vi.fn().mockResolvedValue({id:2,name:'Campaign',ownerId:1});
      const audit=vi.fn();
      const tx=vi.fn(async (callback:(client:unknown)=>Promise<unknown>)=>callback({campaign:{create},auditLog:{create:audit}}));
-     const prisma={user:{findUnique:vi.fn().mockResolvedValue({id:1,email:'creator@example.invalid'})},$transaction:tx};
+     const prisma={user:{findUnique:vi.fn().mockResolvedValue({id:1,email:SYSTEM_OWNER_EMAIL})},$transaction:tx};
      await expect(new CampaignsService(prisma as never).create('Campaign',1)).resolves.toMatchObject({ownerId:1});
      expect(create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({ownerId:1,members:{create:{userId:1,role:'ADMIN'}}})}));
      expect(audit).toHaveBeenCalledOnce();
