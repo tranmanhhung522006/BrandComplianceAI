@@ -1,3 +1,5 @@
+import { authenticatedFetch } from "@/services/session-client"
+
 const API_URL =
   import.meta.env.VITE_API_URL ??
   "/api"
@@ -74,7 +76,7 @@ export async function getCampaignMembers(
   campaignId: number,
 ): Promise<CampaignTeamResponse> {
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_URL}/campaigns/${campaignId}/members`,
       {
         credentials: "include",
@@ -101,7 +103,7 @@ export async function addCampaignMember(
   },
 ): Promise<MemberMutationResponse> {
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_URL}/campaigns/${campaignId}/members`,
       {
         method:
@@ -139,7 +141,7 @@ export async function updateCampaignMemberRole(
   role: CampaignRole,
 ): Promise<MemberMutationResponse> {
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_URL}/campaigns/${campaignId}/members/${memberId}`,
       {
         method:
@@ -178,7 +180,7 @@ export async function removeCampaignMember(
   message: string
 }> {
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_URL}/campaigns/${campaignId}/members/${memberId}`,
       {
         method:

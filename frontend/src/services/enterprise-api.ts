@@ -1,3 +1,5 @@
+import { authenticatedFetch } from "@/services/session-client"
+
 const base = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "")
 export const workflowStatuses = ["DRAFT","SCORING","IN_REVIEW","APPROVED","REJECTED","RELEASED"] as const
 export type Status = typeof workflowStatuses[number]
@@ -12,7 +14,7 @@ export type Studio = {id:number;assetId:number;name:string;versions:Version[];an
 export type Integrity = {expected:string|null;observed:string;status:"MATCH"|"MISMATCH"|"LEGACY_UNKNOWN"}
 export type ReleaseRecord = {asset:string;version:number;fileName:string;recordedSha256:string|null;disclaimer:string;release:{id:number;releasedAt:string;note:string|null;releasedBy:Person};review:null|{id:number;createdAt:string;comment:string|null;checker:Person;checkDecisions:{decision:string;comment:string|null;aiCheckResult:{checkType:string;score:number;reason:string;ruleReference:string|null;sourceQuote:string|null;modelName:string|null;scoringJob:{policySnapshot:unknown;actualModel:string|null}}}[]}}
 async function request<T>(path:string, method="GET", body?:unknown):Promise<T> {
-  const response=await fetch(base+"/enterprise"+path,{method,credentials:"include",cache:"no-store",headers:body===undefined?{}:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)})
+  const response=await authenticatedFetch(base+"/enterprise"+path,{method,credentials:"include",cache:"no-store",headers:body===undefined?{}:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)})
   if(!response.ok) throw new Error("Request failed ("+response.status+"). "+(await response.text()).slice(0,500))
   return response.json() as Promise<T>
 }
@@ -26,7 +28,7 @@ export const enterprise={
   integrity:(id:number)=>request<Integrity>("/versions/"+id+"/integrity"),
   release:(id:number)=>request<ReleaseRecord>("/versions/"+id+"/release-record"),
   async artwork(id:number,signal:AbortSignal){
-    const response=await fetch(base+"/assets/versions/"+id+"/file",{credentials:"include",cache:"no-store",signal})
+    const response=await authenticatedFetch(base+"/assets/versions/"+id+"/file",{credentials:"include",cache:"no-store",signal})
     if(!response.ok) throw new Error("Artwork unavailable ("+response.status+")")
     const blob=await response.blob()
     if(!/^image\/(png|jpeg|webp|gif)$|^application\/pdf$/.test(blob.type)) throw new Error("Unsupported artwork format")

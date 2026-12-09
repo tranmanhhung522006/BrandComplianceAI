@@ -3,6 +3,7 @@ import {
   Outlet,
   useLocation,
 } from "react-router-dom"
+import { SessionWorkspace } from "@/components/auth/SessionWorkspace"
 
 import {
   useAuth,
@@ -18,28 +19,17 @@ export function RequireAuth() {
   const location =
     useLocation()
 
-  if (loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50">
-        <p className="text-sm text-slate-500">
-          Checking session...
-        </p>
-      </main>
-    )
-  }
+  if (user) return <Outlet />
+  if (loading) return <SessionWorkspace />
 
-  if (!user) {
-    return (
+  return (
       <Navigate
         to="/login"
         replace
         state={{
           from:
-            location.pathname,
+            location.pathname + location.search + location.hash,
         }}
       />
     )
-  }
-
-  return <Outlet />
 }

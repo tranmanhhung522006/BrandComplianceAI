@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { getVerifiedSessionNonce, setVerifiedSessionNonce, SESSION_INVALIDATED } from "@/services/session-client"
 
 const API_URL =
   import.meta.env.VITE_API_URL ??
@@ -44,10 +45,8 @@ function getWordPressAuthNonce(): string | null {
     ?.content ?? null
 }
 
-let sessionNonce: string | null = null
-
 function wordpressAuthHeaders(): HeadersInit {
-  const nonce = sessionNonce ?? getWordPressAuthNonce()
+  const nonce = getVerifiedSessionNonce() ?? getWordPressAuthNonce()
   return nonce
     ? { "X-BCA-WP-Nonce": nonce }
     : {}
@@ -216,10 +215,16 @@ export function AuthProvider({
   const [sessionError, setSessionError] = useState<string | null>(null)
 
   const pendingRefresh = useRef<Promise<void> | null>(null)
-  const loadCurrentUser = useCallback(async (deadline: number) => {
-    const data = await sessionJson<AuthUser>("/auth/me", "Application session check", deadline, {}, true)
+  const epoch = useRef(0)
+  const lastVerified = useRef(0)
+
+  const loadCurrentUser = useCallback(async (deadline: number, nonce?: string) => {
+    const data = await sessionJson<AuthUser>(
+      "/auth/me", "Application session check", deadline,
+      nonce ? { headers: { "X-BCA-WP-Nonce": nonce } } : {}, true,
+    )
     if (!data) return null
-    if (!Number.isInteger(data.id) || typeof data.email !== "string" || !data.email.trim()) {
+    if (!Number.isInteger(data.id) || data.id <= 0 || typeof data.email !== "string" || !data.email.trim()) {
       throw new Error("Application session check returned an invalid account.")
     }
     return normalizeUser(data)
@@ -227,45 +232,67 @@ export function AuthProvider({
 
   const refreshSession = useCallback((): Promise<void> => {
     if (pendingRefresh.current) return pendingRefresh.current
+    const attempt = ++epoch.current
     setLoading(true)
-    setUser(null)
     setSessionError(null)
+    // Keep an already verified workspace mounted on ordinary role refreshes.
+    // Initial and invalidated sessions have no user, so protected pages cannot mount.
+    const publish = (current: AuthUser | null, nonce: string | null) => {
+      if (epoch.current !== attempt) return
+      setVerifiedSessionNonce(current ? nonce : null)
+      lastVerified.current = Date.now()
+      setUser(current)
+    }
     const run = (async () => {
       try {
         const deadline = Date.now() + SESSION_TIMEOUT_MS
         if (!WORDPRESS_SSO_ENABLED) {
-          setUser(await loadCurrentUser(deadline))
+          publish(await loadCurrentUser(deadline), null)
           return
         }
-        // Always establish the current WordPress identity BEFORE trusting a backend cookie.
-        sessionNonce = null
-        const identity = await sessionJson<{ nonce?: string; email?: string }>(
-          "/auth/wordpress/bootstrap", "WordPress session check", deadline,
+        // One browser request checks the active WordPress identity AND reuses
+        // an already bound backend cookie when the server confirms it.
+        const identity = await sessionJson<{ nonce?: string; email?: string; user?: AuthUser | null }>(
+          "/auth/wordpress/bootstrap?reuse=1", "WordPress session check", deadline,
         )
         if (typeof identity?.nonce !== "string" || !identity.nonce ||
             typeof identity.email !== "string" || !identity.email) {
           throw new Error("Invalid WordPress session response")
         }
-        sessionNonce = identity.nonce
+        if (epoch.current !== attempt) return
+        if (identity.user != null) {
+          const current = identity.user
+          if (!Number.isInteger(current.id) || current.id <= 0 ||
+              typeof current.email !== "string" || current.email.toLowerCase() !== identity.email.toLowerCase()) {
+            throw new Error("WordPress account mismatch")
+          }
+          publish(normalizeUser(current), identity.nonce)
+          return
+        }
+        // No valid bound app session (or an older compatible WP plugin):
+        // obtain a new session, then load the authoritative permissions.
         const payload = await sessionJson<{ user?: AuthUser }>(
           "/auth/wordpress/session", "WordPress to application connection", deadline,
-          { method: "POST", headers: wordpressAuthHeaders() },
+          { method: "POST", headers: { "X-BCA-WP-Nonce": identity.nonce } },
         )
         const expected = payload?.user
-        if (!expected || !Number.isInteger(expected.id) || expected.email?.toLowerCase() !== identity.email.toLowerCase()) {
+        if (!expected || !Number.isInteger(expected.id) || expected.id <= 0 ||
+            typeof expected.email !== "string" || expected.email.toLowerCase() !== identity.email.toLowerCase()) {
           throw new Error("WordPress account mismatch")
         }
-        const current = await loadCurrentUser(deadline)
-        if (!current || current.id !== expected.id || current.email?.toLowerCase() !== identity.email.toLowerCase()) {
+        if (epoch.current !== attempt) return
+        const current = await loadCurrentUser(deadline, identity.nonce)
+        if (!current || current.id !== expected.id || current.email.toLowerCase() !== identity.email.toLowerCase()) {
           throw new Error("Application account mismatch; reconnect through WordPress")
         }
-        setUser(current)
+        publish(current, identity.nonce)
       } catch (error) {
-        sessionNonce = null
+        if (epoch.current !== attempt) return
+        setVerifiedSessionNonce(null)
         setUser(null)
         setSessionError(error instanceof Error ? error.message : "Could not connect the session")
       } finally {
-        setLoading(false)
+        if (epoch.current === attempt) setLoading(false)
       }
     })()
     pendingRefresh.current = run
@@ -275,17 +302,37 @@ export function AuthProvider({
 
   useEffect(() => {
     void refreshSession()
-    // A tab restored from the browser back/forward cache must not display the previous account.
+    function invalidate() {
+      // Discard stale role/data views before reconnecting. Late results from
+      // an earlier refresh cannot restore an old account.
+      epoch.current++
+      pendingRefresh.current = null
+      setVerifiedSessionNonce(null)
+      setUser(null)
+      lastVerified.current = 0
+      void refreshSession()
+    }
     function onPageShow(event: PageTransitionEvent) {
-      if (event.persisted && WORDPRESS_SSO_ENABLED) void refreshSession()
+      if (event.persisted && WORDPRESS_SSO_ENABLED) invalidate()
     }
     function onVisibility() {
-      if (document.visibilityState === "visible" && WORDPRESS_SSO_ENABLED) void refreshSession()
+      // No SSO exchange or request on ordinary tab switching.
+      // Revalidate only after a long gap to protect shared-browser accounts.
+      if (document.visibilityState === "visible" && WORDPRESS_SSO_ENABLED &&
+          lastVerified.current > 0 && Date.now() - lastVerified.current >= 300_000 &&
+          !pendingRefresh.current) invalidate()
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === "bca:logout" && WORDPRESS_SSO_ENABLED) invalidate()
     }
     window.addEventListener("pageshow", onPageShow)
+    window.addEventListener("storage", onStorage)
+    window.addEventListener(SESSION_INVALIDATED, invalidate)
     document.addEventListener("visibilitychange", onVisibility)
     return () => {
       window.removeEventListener("pageshow", onPageShow)
+      window.removeEventListener("storage", onStorage)
+      window.removeEventListener(SESSION_INVALIDATED, invalidate)
       document.removeEventListener("visibilitychange", onVisibility)
     }
   }, [refreshSession])
@@ -489,6 +536,9 @@ export function AuthProvider({
   const logout =
     useCallback(
       async () => {
+        epoch.current++
+        pendingRefresh.current = null
+        setLoading(false)
         if (
           WORDPRESS_SSO_ENABLED
         ) {
@@ -523,8 +573,9 @@ export function AuthProvider({
               )
             }
 
-            sessionNonce = null
+            setVerifiedSessionNonce(null)
             setUser(null)
+            try { localStorage.setItem("bca:logout", String(Date.now())) } catch { /* storage is optional */ }
 
             if (
               data?.loginUrl
@@ -547,9 +598,8 @@ export function AuthProvider({
               error,
             )
 
-            setUser(
-              null,
-            )
+            setVerifiedSessionNonce(null)
+            setUser(null)
 
             throw error
           }
@@ -567,9 +617,8 @@ export function AuthProvider({
             },
           )
         } finally {
-          setUser(
-            null,
-          )
+          setVerifiedSessionNonce(null)
+          setUser(null)
         }
       },
       [],

@@ -1,3 +1,5 @@
+import { authenticatedFetch } from "@/services/session-client"
+
 import type {
   BackendAsset,
   BackendCampaign,
@@ -21,7 +23,7 @@ async function request<T>(
   endpoint: string,
   options?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${API_BASE_URL}${endpoint}`,
     {
       ...options,
@@ -296,7 +298,7 @@ export async function uploadComplianceDocument(
   )
 
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_BASE_URL}/compliance-documents`,
       {
         method: "POST",
@@ -369,7 +371,7 @@ export async function uploadAssetVersion(
   )
 
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_BASE_URL}/assets/${assetId}/versions`,
       {
         method: "POST",
@@ -403,7 +405,7 @@ export async function openAssetVersionFile(
 
   try {
     const response =
-      await fetch(
+      await authenticatedFetch(
         `${API_BASE_URL}/assets/versions/${versionId}/file`,
         {
           credentials: "include",
