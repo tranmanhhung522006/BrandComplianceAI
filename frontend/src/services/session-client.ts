@@ -12,6 +12,8 @@ export function getVerifiedSessionNonce() { return nonce }
 // Do not retry mutations automatically. A stale tab must not issue requests
 // under a different WordPress login, even when cookies have changed.
 export async function authenticatedFetch(input: string, options: RequestInit = {}) {
+  const wordpress = (import.meta.env.VITE_APP_BASE ?? "/") !== "/" || Boolean(document.querySelector('meta[name="bca-wp-nonce"]'))
+  if (wordpress && !nonce) throw new Error("The application session is not connected.")
   const capturedGeneration = generation
   const headers = new Headers(options.headers)
   if (nonce) headers.set("X-BCA-WP-Nonce", nonce)
