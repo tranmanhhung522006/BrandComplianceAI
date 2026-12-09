@@ -1,4 +1,6 @@
-/** System-level capability, independent of campaign membership. */
-export function canCreateCampaign(email: string, allowlist = process.env.CAMPAIGN_ADMIN_EMAILS ?? ''): boolean {
-  return allowlist.split(',').map(value => value.trim().toLowerCase()).filter(Boolean).includes(email.trim().toLowerCase());
+/** The single System Owner. Campaign membership never grants this capability. */
+export const SYSTEM_OWNER_EMAIL = 'tranmanhhung522006@gmail.com';
+
+export function canCreateCampaign(email: string): boolean {
+  return email.trim().toLowerCase() === SYSTEM_OWNER_EMAIL;
 }
