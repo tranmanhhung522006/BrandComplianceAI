@@ -138,6 +138,15 @@ export class ReviewsService {
       );
     }
 
+    if (version.assignedCheckerId != null && version.assignedCheckerId !== checkerId) {
+      throw new ForbiddenException('This review is assigned to another Checker');
+    }
+
+    // The review record must cover every AI finding. No silent overrides.
+    if (!Array.isArray(checkDecisions) || checkDecisions.length !== version.aiCheckResults.length || !version.aiCheckResults.length) {
+      throw new BadRequestException('A decision is required for every AI check');
+    }
+
     const checker =
       await this.prisma.user.findUnique({
         where: {
@@ -223,6 +232,14 @@ export class ReviewsService {
       }
     }
 
+    if (decision === ReviewDecision.APPROVED && checkDecisions.some(item => {
+      const result = version.aiCheckResults.find(check => check.id === item.aiCheckResultId);
+      return item.decision === CheckDecision.OVERRIDE_FAIL ||
+        (item.decision === CheckDecision.ACCEPT_AI && result !== undefined && result.score <= 30);
+    })) {
+      throw new BadRequestException('Resolve failed checks with a documented override before approving');
+    }
+
     const nextStatus =
       decision ===
       ReviewDecision.APPROVED
@@ -239,6 +256,9 @@ export class ReviewsService {
 
               status:
                 AssetVersionStatus.IN_REVIEW,
+              uploadedById: { not: checkerId },
+              OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
+              asset: { campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } } },
             },
 
             data: {
@@ -252,7 +272,7 @@ export class ReviewsService {
           1
         ) {
           throw new BadRequestException(
-            'This version has already been reviewed by another request',
+            'Review is no longer available. Refresh the queue.',
           );
         }
 
@@ -429,11 +449,10 @@ export class ReviewsService {
               checkerId,
           },
 
+          OR: [{ assignedCheckerId: null }, { assignedCheckerId: checkerId }],
           asset: {
-            campaignId: {
-              in:
-                campaignIds,
-            },
+            campaignId: { in: campaignIds },
+            campaign: { archivedAt: null, members: { some: { userId: checkerId, role: CampaignRole.CHECKER } } },
           },
         },
 
