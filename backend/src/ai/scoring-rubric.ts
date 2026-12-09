@@ -10,7 +10,7 @@ export const calibratedSchema=z.object({foreignLogo:detailedAssessmentSchema,bra
 export type Assessment=z.infer<typeof assessmentSchema>&{location?:string;suggestedAction?:string};
 export type SourcePart={label:string;text:string};
 export type ScoringSource={title:string;version:string};
-export const rubricVersion='5.0';
+export const rubricVersion='5.1';
 const points:Record<Assessment['verdict'],number>={CLEAR_VIOLATION:10,MATERIAL_VIOLATION:25,POTENTIAL_VIOLATION:40,INSUFFICIENT_EVIDENCE:50,MINOR_CONCERN:65,COMPLIANT:85,STRONGLY_COMPLIANT:95};
 export function findEvidence(quote:string,parts:SourcePart[]|null){
  const normalized=normalizeEvidence(quote);
