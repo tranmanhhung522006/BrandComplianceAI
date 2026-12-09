@@ -1,12 +1,18 @@
 import {calibrate,findEvidence,type Assessment,type ScoringSource,type SourcePart} from './scoring-rubric.js';
 const band=(score:number)=>score<=30?'FAIL':score<=70?'REVIEW':'PASS';
 const modelBand=(a:Assessment)=>['CLEAR_VIOLATION','MATERIAL_VIOLATION'].includes(a.verdict)?'FAIL':['COMPLIANT','STRONGLY_COMPLIANT'].includes(a.verdict)?'PASS':'REVIEW';
+// Recheck both likely passes and likely failures: a verified quote is not proof
+// that the model interpreted the visual evidence or the policy exception correctly.
 export function shouldRecheck(a:Assessment,source:ScoringSource|undefined,parts:SourcePart[]|null):boolean{
  if(!source||!parts?.length||a.coverage==='UNREADABLE'||a.verdict==='INSUFFICIENT_EVIDENCE')return false;
- const evidence=findEvidence(a.sourceQuote,parts);
- return (modelBand(a)!=='REVIEW'&&(!evidence||a.observation.trim().length<10||!a.location?.trim()||!!a.uncertainty.trim()||a.coverage!=='SUFFICIENT'))||
- (a.verdict==='POTENTIAL_VIOLATION'&&!!evidence&&a.observation.trim().length>=10);
+ return modelBand(a)!=='REVIEW'||a.verdict==='POTENTIAL_VIOLATION';
 }
+
+export function recheckUnavailable(result:ReturnType<typeof calibrate>){
+ const note='Independent AI recheck unavailable; human review required.';
+ return {...result,score:50,reason:'Human review required.\n'+result.reason.replace(/^(Likely pass|Likely fail|Human review required)\.\s*/,''),uncertainty:[result.uncertainty,note].filter(Boolean).join(' ')};
+}
+
 export function reconcileAssessment(first:Assessment,second:Assessment,source:ScoringSource|undefined,parts:SourcePart[]|null){
  const original=calibrate(first,source,parts),reviewed=calibrate(second,source,parts);
  // No automatic promotion to PASS/FAIL from ambiguous or conflicting assessments.
