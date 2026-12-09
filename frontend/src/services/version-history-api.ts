@@ -1,3 +1,5 @@
+import { authenticatedFetch } from "@/services/session-client"
+
 import type {
   AiCheckResult,
   CheckDecision,
@@ -75,7 +77,7 @@ export async function getVersionReviews(
   versionId: number,
 ): Promise<HistoricalReview[]> {
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_URL}/reviews/versions/${versionId}`,
       {
         credentials: "include",
@@ -98,7 +100,7 @@ export async function getHistoricalRelease(
   versionId: number,
 ): Promise<HistoricalRelease | null> {
   const response =
-    await fetch(
+    await authenticatedFetch(
       `${API_URL}/releases/versions/${versionId}`,
       {
         credentials: "include",
