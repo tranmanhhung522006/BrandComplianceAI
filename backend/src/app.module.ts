@@ -1,3 +1,4 @@
+import { OwnerModule } from './owner/owner.module.js';
 import { EnterpriseModule } from './enterprise/enterprise.module.js';
 import {
   Module,
@@ -85,6 +86,7 @@ import {
     AuditModule,
     ComplianceDocumentsModule,
     EnterpriseModule,
+    OwnerModule,
   ],
 
   controllers: [
