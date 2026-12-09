@@ -20,7 +20,7 @@ export class ReviewsController {
   ) {}
 
   @Get('history')
-  getMyHistory(@CurrentUser() user: AuthenticatedUser) { return this.reviewsService.getMyReviewHistory(user.id); }
+  getMyHistory(@CurrentUser() user: AuthenticatedUser) { return this.reviewsService.getMyReviewHistory(user.id, user.email); }
 
   @Get('queue')
   getQueue(
@@ -29,6 +29,7 @@ export class ReviewsController {
   ) {
     return this.reviewsService.getReviewQueue(
       user.id,
+      user.email,
     );
   }
 
@@ -80,6 +81,7 @@ export class ReviewsController {
       body.decision,
       body.comment,
       body.checkDecisions,
+      user.email,
     );
   }
 }
