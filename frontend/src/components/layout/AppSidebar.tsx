@@ -11,6 +11,8 @@ import {
   Plus,
   Users,
   Building2,
+  Workflow,
+  ChartNoAxesCombined,
   ShieldCheck,
   X,
   Upload,
@@ -52,9 +54,10 @@ export function AppSidebar({
     ...(user.canCreateCampaign ? [{name:"System Overview",icon:LayoutDashboard,path:"/owner"},{name:"User Directory",icon:Users,path:"/owner/users"},{name:"Campaign Portfolio",icon:Building2,path:"/owner/campaigns"},{name:"Campaign Overview",icon:LayoutDashboard,path:"/"}] : [{name:"Overview",icon:LayoutDashboard,path:"/"}]),
     {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
     ...(user.canCreateCampaign ? [{name:"New campaign",icon:Plus,path:"/campaigns/new"}] : []),
+    ...(available.length ? [{name:"Workflow & Insights",icon:Workflow,path:"/enterprise"}] : []),
     ...(available.includes("MAKER")?[...(!available.includes("ADMIN")?[{name:"My Assets",icon:FileCheck2,path:"/assets"}]:[]),{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
     ...(available.includes("CHECKER")?[{name:"Reviews",icon:ClipboardCheck,path:"/reviews"}]:[]),
-    ...(available.includes("ADMIN")?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"}]:[]),
+    ...(available.includes("ADMIN")?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"},{name:"AI Evaluation",icon:ChartNoAxesCombined,path:"/admin/evaluation"}]:[]),
   ]
   const displayName =
     user.name?.trim() ||
