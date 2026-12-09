@@ -1,3 +1,4 @@
+import {roleNavigation, type NavigationKey} from "@/lib/role-navigation"
 import {useWorkspace} from "@/context/WorkspaceContext"
 import {
   ChevronRight,
@@ -8,11 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Rocket,
-  Plus,
   Users,
-  Building2,
-  Workflow,
-  ChartNoAxesCombined,
   ShieldCheck,
   X,
   Upload,
@@ -50,15 +47,8 @@ export function AppSidebar({
     return null
   }
 
-  const navigation = [
-    ...(user.canCreateCampaign ? [{name:"System Overview",icon:LayoutDashboard,path:"/owner"},{name:"User Directory",icon:Users,path:"/owner/users"},{name:"Campaign Portfolio",icon:Building2,path:"/owner/campaigns"},{name:"Campaign Overview",icon:LayoutDashboard,path:"/"}] : [{name:"Overview",icon:LayoutDashboard,path:"/"}]),
-    {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
-    ...(user.canCreateCampaign ? [{name:"New campaign",icon:Plus,path:"/campaigns/new"}] : []),
-    ...(available.length ? [{name:"Workflow & Insights",icon:Workflow,path:"/enterprise"}] : []),
-    ...(available.includes("MAKER")?[...(!available.includes("ADMIN")?[{name:"My Assets",icon:FileCheck2,path:"/assets"}]:[]),{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
-    ...(available.includes("CHECKER")?[{name:"Reviews",icon:ClipboardCheck,path:"/reviews"}]:[]),
-    ...(available.includes("ADMIN")?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"},{name:"AI Evaluation",icon:ChartNoAxesCombined,path:"/admin/evaluation"}]:[]),
-  ]
+  const icons: Record<NavigationKey, typeof LayoutDashboard> = {overview:LayoutDashboard,campaigns:FolderKanban,users:Users,assets:FileCheck2,upload:Upload,reviews:ClipboardCheck,releases:Rocket,compliance:ShieldCheck,audit:FileClock}
+  const navigation = roleNavigation(user.canCreateCampaign===true, available).map(item=>({...item,icon:icons[item.key]}))
   const displayName =
     user.name?.trim() ||
     user.email
@@ -139,9 +129,7 @@ export function AppSidebar({
                   to={
                     item.path
                   }
-                  end={
-                    item.path === "/" || item.path === "/owner" || (item.path === "/campaigns" && user.canCreateCampaign)
-                  }
+                  end={item.end}
                   onClick={
                     onMobileClose
                   }

@@ -1,6 +1,5 @@
 import { OwnerWorkspacePage } from "@/pages/OwnerWorkspacePage"
 import { EvaluationPage } from "@/pages/EvaluationPage"
-import { EnterprisePage } from "@/pages/EnterprisePage"
 import {
   BrowserRouter,
   Navigate,
@@ -22,6 +21,7 @@ import {
 
 import {
   AuthProvider,
+  useAuth,
 } from "@/context/AuthContext"
 
 import {
@@ -106,6 +106,11 @@ function getAppBasename() {
     )}`
 }
 
+function HomePage() {
+  const {user}=useAuth()
+  return user?.canCreateCampaign ? <Navigate to="/owner" replace/> : <DashboardPage/>
+}
+
 function AppRoutes() {
   return (
     <Routes>
@@ -129,14 +134,14 @@ function AppRoutes() {
           <Route
             path="/"
             element={
-              <DashboardPage />
+              <HomePage />
             }
           />
 
           <Route path="/owner" element={<OwnerWorkspacePage view="overview" />} />
           <Route path="/owner/users" element={<OwnerWorkspacePage view="users" />} />
-          <Route path="/owner/campaigns" element={<OwnerWorkspacePage view="campaigns" />} />
-          <Route path="/enterprise" element={<EnterprisePage />} />
+          <Route path="/owner/campaigns" element={<Navigate to="/owner" replace/>} />
+          <Route path="/enterprise" element={<Navigate to="/campaigns" replace/>} />
           <Route
             path="/assets"
             element={

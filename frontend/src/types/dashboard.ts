@@ -93,6 +93,7 @@ export interface BackendAssetVersion {
   status: AssetStatus
   assetId: number
   uploadedById: number
+  assignedCheckerId?: number | null
   createdAt: string
   updatedAt: string
 }
