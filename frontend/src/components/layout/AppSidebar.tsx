@@ -1,3 +1,4 @@
+import {roleNavigation, type NavigationKey} from "@/lib/role-navigation"
 import {useWorkspace} from "@/context/WorkspaceContext"
 import {
   ChevronRight,
@@ -46,17 +47,8 @@ export function AppSidebar({
     return null
   }
 
-  const navigation = user.canCreateCampaign ? [
-    {name:"Overview",icon:LayoutDashboard,path:"/owner"},
-    {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
-    {name:"User Directory",icon:Users,path:"/owner/users"},
-  ] : [
-    {name:"Overview",icon:LayoutDashboard,path:"/"},
-    {name:"Campaigns",icon:FolderKanban,path:"/campaigns"},
-    ...(available.includes("MAKER")?[...(!available.includes("ADMIN")?[{name:"My Assets",icon:FileCheck2,path:"/assets"}]:[]),{name:"Upload Artwork",icon:Upload,path:"/upload"}]:[]),
-    ...(available.includes("CHECKER")?[{name:"Reviews",icon:ClipboardCheck,path:"/reviews"}]:[]),
-    ...(available.includes("ADMIN")?[{name:"Assets",icon:FileCheck2,path:"/assets"},{name:"Release Queue",icon:Rocket,path:"/admin/releases"},{name:"Compliance",icon:ShieldCheck,path:"/admin/compliance"},{name:"Audit & Governance",icon:FileClock,path:"/admin/audit"}]:[]),
-  ]
+  const icons: Record<NavigationKey, typeof LayoutDashboard> = {overview:LayoutDashboard,campaigns:FolderKanban,users:Users,assets:FileCheck2,upload:Upload,reviews:ClipboardCheck,releases:Rocket,compliance:ShieldCheck,audit:FileClock}
+  const navigation = roleNavigation(user.canCreateCampaign===true, available).map(item=>({...item,icon:icons[item.key]}))
   const displayName =
     user.name?.trim() ||
     user.email
