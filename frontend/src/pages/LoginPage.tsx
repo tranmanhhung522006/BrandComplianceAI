@@ -11,6 +11,7 @@ import {
   Navigate,
   useLocation,
 } from "react-router-dom"
+import { SessionWorkspace } from "@/components/auth/SessionWorkspace"
 
 import {
   Button,
@@ -90,15 +91,7 @@ export function LoginPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50">
-        <p className="text-sm text-slate-500">
-          Checking session...
-        </p>
-      </main>
-    )
-  }
+  if (loading && !user) return <SessionWorkspace />
 
   if (user) {
     return (
