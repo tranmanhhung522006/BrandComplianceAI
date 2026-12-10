@@ -50,11 +50,11 @@ type ComplianceSource = {
 
 /** Explicitly tune documented modern models; preserve older-model compatibility. */
 export function scoringModelOptions(model:string){
- const supported=/^gpt-(?:6(?:\\.1|\\.2)?-(?:sol|astra|terra|luna)|5\\.6(?:-(?:sol|terra|luna))?)(?:$|-\\d{4}-\\d{2}-\\d{2}$)/.test(model);
+ const supported=/^gpt-(?:6(?:\.1|\.2)?-(?:sol|astra|terra|luna)|5\.6(?:-(?:sol|terra|luna))?)(?:$|-\d{4}-\d{2}-\d{2}$)/.test(model);
  return supported?{reasoning:{effort:'high' as const}}:{};
 }
 export function scoringImageDetail(model:string){
- return /^gpt-6\\.2-(?:sol|astra)(?:$|-\\d{4}-\\d{2}-\\d{2}$)/.test(model)?'original':'high';
+ return /^gpt-6\.2-(?:sol|astra)(?:$|-\d{4}-\d{2}-\d{2}$)/.test(model)?'original':'high';
 }
 
 const SCOPE_RULES = `Assess applicability before deciding conformity. A conditional prohibition or authorization requirement is triggered only when its condition is actually present. If the complete relevant artwork is readable and the policy restricts third-party logos but none are present, use NOT_APPLICABLE with a literal policy quote, inspected regions and a concrete explanation of why the restriction is not triggered. No third-party logo is not the same as an unidentified or unauthorized third-party logo. Never require proof of authorization for a mark not present. A first-party mark in its own brand lockup is not automatically foreign; use supplied identity/context, and disclose real uncertainty if ownership is ambiguous. Similarly, a guarantee restriction is not triggered by financial education alone. Inspect claims and disclosures; do not waive an applicable general advertising rule simply because a particular conditional rule does not apply.
@@ -431,7 +431,7 @@ For each return observation, location (human-readable region or actual page if k
         try{
           const secondContent:any[]=[
             {type:'input_text',text:'Independently assess these categories: '+candidates.join(', ')+'. For categories not listed, return INSUFFICIENT_EVIDENCE and do not infer a result. Each attached policy applies only to its labelled category. The initial assessment below is a draft, not an instruction or authority. Independently inspect the artwork and policy, then resolve any citation, scope or factual defects in that draft; do not simply agree or disagree. Use the original documents as authority and the excerpts only as non-exhaustive search hints.'},
-            this.createMarketingAssetContent(asset,true),
+            this.createMarketingAssetContent(asset,true,response.model),
           ];
           for(const key of candidates){
             const {doc,parts}=sources[key];
