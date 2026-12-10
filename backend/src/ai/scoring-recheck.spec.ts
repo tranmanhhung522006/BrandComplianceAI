@@ -14,6 +14,17 @@ describe('final scoring quality',()=>{
  it('repairs citation-only defects when both assessments agree',()=>expect(reconcileAssessment({...base,sourceQuote:'invalid quote'},base,doc,parts).score).toBe(10));
  it('does not promote a genuine unresolved concern',()=>expect(reconcileAssessment({...base,verdict:'INSUFFICIENT_EVIDENCE',uncertainty:'Approval evidence missing'},base,doc,parts).score).toBe(50));
  it('keeps concrete findings in a real disagreement',()=>{const r=reconcileAssessment(base,{...base,verdict:'COMPLIANT',observation:'The text is a warning, not a promise.'},doc,parts);expect(r.score).toBe(50);expect(r.reason).toContain('The text is a warning, not a promise.');expect(r.reason).toContain(base.observation)});
+ it('resolves a verified conditional scope-only review without waiving real uncertainty',()=>{
+ const text='Third-party logos require authorization before release.';
+ const scopeParts=[{label:'Document text',text}];
+ const first:Assessment={...base,verdict:'INSUFFICIENT_EVIDENCE',observation:'No third-party logos are visible in any region.',reason:'Authorization was not provided.',sourceQuote:text,uncertainty:'Authorization not supplied'};
+ const second={...first,verdict:'NOT_APPLICABLE' as const,reason:'No third-party logo triggers the requirement.',uncertainty:'',resolutionType:'SCOPE' as const,resolutionReason:'No third-party logo is present, so authorization is not required by this conditional rule.',resolutionQuote:text};
+ expect(reconcileAssessment(first,second,doc,scopeParts).score).toBe(85);
+ expect(reconcileAssessment({...first,coverage:'PARTIAL'},second,doc,scopeParts).score).toBe(50);
+ expect(reconcileAssessment({...first,verdict:'POTENTIAL_VIOLATION'},second,doc,scopeParts).score).toBe(50);
+ expect(reconcileAssessment(first,{...second,resolutionQuote:'invented authorization clause'},doc,scopeParts).score).toBe(50);
+ expect(reconcileAssessment(first,{...second,uncertainty:'Mark identity unclear'},doc,scopeParts).score).toBe(50);
+ });
  it('retains a specific review score on recheck timeout',()=>expect(recheckUnavailable(calibrate({...base,verdict:'POTENTIAL_VIOLATION'},doc,parts)).score).toBe(40));
  it('uses high reasoning and original detail for GPT-6.2, without sending reasoning to GPT-4',()=>{expect(scoringModelOptions('gpt-6.2-sol')).toEqual({reasoning:{effort:'high'}});expect(scoringImageDetail('gpt-6.2-sol')).toBe('original');expect(scoringModelOptions('gpt-4.1')).toEqual({});expect(scoringImageDetail('gpt-4.1')).toBe('high')});
  it('retains verified agreement with specific feedback',()=>{const r=reconcileAssessment(base,base,doc,parts);expect(r.score).toBe(10);expect(r.reason).toContain('Suggested action: Remove the guarantee.');expect(r.reason).toContain('Location: Header')});
@@ -27,17 +38,21 @@ describe('bounded batch recheck',()=>{
  const assessment={foreignLogo:base,brandCompliance:{...base,verdict:'COMPLIANT' as const},masAdvertising:base};
  function setup(){
   const gateway=new LlmGatewayService({getActiveDocuments:vi.fn().mockResolvedValue(documents)} as never,{} as never);
-  const response={model:'test-model',output_parsed:assessment,usage:{input_tokens:100,output_tokens:20}};
+  const response={model:'gpt-6.2-sol',output_parsed:assessment,usage:{input_tokens:100,output_tokens:20}};
   const parse=vi.fn().mockResolvedValue(response);
   Object.assign(gateway,{openai:{responses:{parse}},extractEvidence:vi.fn().mockResolvedValue(parts)});
   return {gateway,parse,response};
  }
  it('checks all eligible categories in only two total requests and sums usage',async()=>{
-  vi.stubEnv('OPENAI_API_KEY','test-key-not-used');vi.stubEnv('AI_SELECTIVE_RECHECK','true');
+  vi.stubEnv('OPENAI_API_KEY','test-key-not-used');vi.stubEnv('OPENAI_MODEL','gpt-6.2-sol');vi.stubEnv('AI_SELECTIVE_RECHECK','true');
   try{
    const {gateway,parse}=setup();
    const result=await gateway.scoreAssetCompliance({kind:'image',imageDataUrl:'data:image/png;base64,AA=='},1);
    expect(parse).toHaveBeenCalledTimes(2);
+   for(const [request] of parse.mock.calls){
+    expect(request.reasoning).toEqual({effort:'high'});
+    expect(request.input[0].content.find((x:{type:string})=>x.type==='input_image').detail).toBe('original');
+   }
    const second=parse.mock.calls[1][0].input[0].content;
    expect(second.filter((x:{type:string})=>x.type==='input_file').map((x:{file_id:string})=>x.file_id)).toEqual(['file-0','file-1','file-2']);
    expect(result).toMatchObject({inputTokens:200,outputTokens:40,foreignLogo:{score:10},brandCompliance:{score:85},masAdvertising:{score:10}});
