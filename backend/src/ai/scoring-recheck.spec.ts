@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {LlmGatewayService} from './llm-gateway.service.js';
+import {LlmGatewayService,scoringModelOptions,scoringImageDetail} from './llm-gateway.service.js';
 import {retrievePolicy} from './policy-retrieval.js';
 import {shouldRecheck,reconcileAssessment,recheckUnavailable} from './scoring-recheck.js';
 import {calibrate,type Assessment} from './scoring-rubric.js';
@@ -9,11 +9,15 @@ const base:Assessment={verdict:'CLEAR_VIOLATION',coverage:'SUFFICIENT',observati
 describe('final scoring quality',()=>{
  it('retrieves relevant policy excerpts without inventing text',()=>{const hits=retrievePolicy(parts,'masAdvertising','guaranteed investment returns');expect(hits[0].label).toBe('Page 2');expect(parts[1].text).toContain(hits[0].text)});
  it('limits retrieval and does not mix source documents',()=>{expect(retrievePolicy(null,'foreignLogo')).toEqual([]);expect(retrievePolicy(parts,'masAdvertising','',100).length).toBeLessThanOrEqual(4)});
- it('rechecks decisive assessments and actionable uncertainty',()=>{expect(shouldRecheck(base,doc,parts)).toBe(true);expect(shouldRecheck({...base,verdict:'COMPLIANT'},doc,parts)).toBe(true);expect(shouldRecheck({...base,verdict:'MINOR_CONCERN'},doc,parts)).toBe(false);expect(shouldRecheck({...base,sourceQuote:'nonexistent policy statement'},doc,parts)).toBe(true);expect(shouldRecheck({...base,coverage:'UNREADABLE'},doc,parts)).toBe(false);expect(shouldRecheck(base,undefined,null)).toBe(false)});
+ it('rechecks decisive assessments and actionable uncertainty',()=>{expect(shouldRecheck(base,doc,parts)).toBe(true);expect(shouldRecheck({...base,verdict:'COMPLIANT'},doc,parts)).toBe(true);expect(shouldRecheck({...base,verdict:'MINOR_CONCERN'},doc,parts)).toBe(true);expect(shouldRecheck({...base,sourceQuote:'nonexistent policy statement'},doc,parts)).toBe(true);expect(shouldRecheck({...base,coverage:'UNREADABLE'},doc,parts)).toBe(false);expect(shouldRecheck(base,undefined,null)).toBe(false)});
  it('never converts contradictory verdicts to a definitive score',()=>expect(reconcileAssessment(base,{...base,verdict:'COMPLIANT'},doc,parts).score).toBe(50));
- it('does not promote initially unverified fail on recheck',()=>expect(reconcileAssessment({...base,sourceQuote:'invalid quote'},base,doc,parts).score).toBe(50));
+ it('repairs citation-only defects when both assessments agree',()=>expect(reconcileAssessment({...base,sourceQuote:'invalid quote'},base,doc,parts).score).toBe(10));
+ it('does not promote a genuine unresolved concern',()=>expect(reconcileAssessment({...base,verdict:'INSUFFICIENT_EVIDENCE',uncertainty:'Approval evidence missing'},base,doc,parts).score).toBe(50));
+ it('keeps concrete findings in a real disagreement',()=>{const r=reconcileAssessment(base,{...base,verdict:'COMPLIANT',observation:'The text is a warning, not a promise.'},doc,parts);expect(r.score).toBe(50);expect(r.reason).toContain('The text is a warning, not a promise.');expect(r.reason).toContain(base.observation)});
+ it('retains a specific review score on recheck timeout',()=>expect(recheckUnavailable(calibrate({...base,verdict:'POTENTIAL_VIOLATION'},doc,parts)).score).toBe(40));
+ it('uses high reasoning and original detail for GPT-6.2, without sending reasoning to GPT-4',()=>{expect(scoringModelOptions('gpt-6.2-sol')).toEqual({reasoning:{effort:'high'}});expect(scoringImageDetail('gpt-6.2-sol')).toBe('original');expect(scoringModelOptions('gpt-4.1')).toEqual({});expect(scoringImageDetail('gpt-4.1')).toBe('high')});
  it('retains verified agreement with specific feedback',()=>{const r=reconcileAssessment(base,base,doc,parts);expect(r.score).toBe(10);expect(r.reason).toContain('Suggested action: Remove the guarantee.');expect(r.reason).toContain('Location: Header')});
- it('downgrades definitive pass or fail consistently when independent recheck is unavailable',()=>{for(const verdict of ['COMPLIANT','CLEAR_VIOLATION'] as const){const result=recheckUnavailable(calibrate({...base,verdict},doc,parts));expect(result.score).toBe(50);expect(result.reason).toMatch(/^Human review required\./);expect(result.reason).not.toMatch(/^Likely (pass|fail)/);expect(result.uncertainty).toContain('Independent AI recheck unavailable')}});
+ it('downgrades definitive pass or fail consistently when independent recheck is unavailable',()=>{for(const verdict of ['COMPLIANT','CLEAR_VIOLATION'] as const){const result=recheckUnavailable(calibrate({...base,verdict},doc,parts));expect(result.score).toBe(50);expect(result.reason).toMatch(/^Human review required\./);expect(result.reason).not.toMatch(/^Likely (pass|fail)/);expect(result.uncertainty).toContain('AI verification unavailable')}});
  it('sends materially uncertain fail to review',()=>expect(calibrate({...base,uncertainty:'Permission may apply'},doc,parts).score).toBe(50));
 });
 
