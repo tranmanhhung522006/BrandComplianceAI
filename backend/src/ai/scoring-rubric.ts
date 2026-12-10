@@ -7,6 +7,13 @@ export const assessmentSchema=z.object({
 });
 const detailedAssessmentSchema=assessmentSchema.extend({location:z.string(),suggestedAction:z.string()});
 export const calibratedSchema=z.object({foreignLogo:detailedAssessmentSchema,brandCompliance:detailedAssessmentSchema,masAdvertising:detailedAssessmentSchema});
+const verificationAssessmentSchema=detailedAssessmentSchema.extend({
+ resolutionType:z.enum(['NONE','SCOPE','CITATION']),
+ resolutionReason:z.string(),
+ resolutionQuote:z.string()
+});
+export const verificationSchema=z.object({foreignLogo:verificationAssessmentSchema,brandCompliance:verificationAssessmentSchema,masAdvertising:verificationAssessmentSchema});
+export type VerificationAssessment=z.infer<typeof verificationAssessmentSchema>;
 export type Assessment=z.infer<typeof assessmentSchema>&{location?:string;suggestedAction?:string};
 export type SourcePart={label:string;text:string};
 export type ScoringSource={title:string;version:string};
