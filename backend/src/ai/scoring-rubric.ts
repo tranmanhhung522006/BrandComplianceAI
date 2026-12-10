@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {normalizeEvidence} from './evidence-validation.js';
 export const assessmentSchema=z.object({
- verdict:z.enum(['CLEAR_VIOLATION','MATERIAL_VIOLATION','POTENTIAL_VIOLATION','INSUFFICIENT_EVIDENCE','MINOR_CONCERN','COMPLIANT','STRONGLY_COMPLIANT']),
+ verdict:z.enum(['CLEAR_VIOLATION','MATERIAL_VIOLATION','POTENTIAL_VIOLATION','INSUFFICIENT_EVIDENCE','MINOR_CONCERN','COMPLIANT','STRONGLY_COMPLIANT','NOT_APPLICABLE']),
  coverage:z.enum(['SUFFICIENT','PARTIAL','UNREADABLE']),
  observation:z.string(),reason:z.string(),sourceQuote:z.string(),uncertainty:z.string()
 });
@@ -10,8 +10,8 @@ export const calibratedSchema=z.object({foreignLogo:detailedAssessmentSchema,bra
 export type Assessment=z.infer<typeof assessmentSchema>&{location?:string;suggestedAction?:string};
 export type SourcePart={label:string;text:string};
 export type ScoringSource={title:string;version:string};
-export const rubricVersion='5.1';
-const points:Record<Assessment['verdict'],number>={CLEAR_VIOLATION:10,MATERIAL_VIOLATION:25,POTENTIAL_VIOLATION:40,INSUFFICIENT_EVIDENCE:50,MINOR_CONCERN:65,COMPLIANT:85,STRONGLY_COMPLIANT:95};
+export const rubricVersion='5.2';
+const points:Record<Assessment['verdict'],number>={CLEAR_VIOLATION:10,MATERIAL_VIOLATION:25,POTENTIAL_VIOLATION:40,INSUFFICIENT_EVIDENCE:50,MINOR_CONCERN:65,COMPLIANT:85,STRONGLY_COMPLIANT:95,NOT_APPLICABLE:85};
 export function findEvidence(quote:string,parts:SourcePart[]|null){
  const normalized=normalizeEvidence(quote);
  if(normalized.length<12||normalized.length>600)return undefined;
@@ -33,5 +33,5 @@ export function calibrate(a:Assessment,source?:ScoringSource,parts:SourcePart[]|
  if(score<=30&&(!evidence||observation.length<10||a.coverage==='UNREADABLE'||(a.location!==undefined&&!location)))score=50;
  if(score>=71&&(!evidence||observation.length<10||(a.location!==undefined&&!location)||a.coverage!=='SUFFICIENT'||a.uncertainty.trim())){score=50;flags.push('Insufficient coverage or unresolved uncertainty for a likely pass.');}
  const outcome=score<=30?'Likely fail':score<=70?'Human review required':'Likely pass';
- return {score,reason:[outcome+'.',observation?'Artwork: '+observation:'',location?'Location: '+location:'',a.reason.trim()?'Assessment: '+a.reason.trim():'',score<=70&&suggestion?'Suggested action: '+suggestion:'',...flags].filter(Boolean).join('\n'),ruleReference:source.title+' v'+source.version+(evidence?' · '+evidence.label:''),sourceQuote:evidence?a.sourceQuote.trim():'',uncertainty:[a.uncertainty.trim(),...flags].filter(Boolean).join(' ')};
+ return {score,reason:[outcome+'.',a.verdict==='NOT_APPLICABLE'&&score>=71?'Scope: Conditional restriction is not triggered by the inspected artwork.':'',observation?'Artwork: '+observation:'',location?'Location: '+location:'',a.reason.trim()?'Assessment: '+a.reason.trim():'',score<=70&&suggestion?'Suggested action: '+suggestion:'',...flags].filter(Boolean).join('\n'),ruleReference:source.title+' v'+source.version+(evidence?' · '+evidence.label:''),sourceQuote:evidence?a.sourceQuote.trim():'',uncertainty:[a.uncertainty.trim(),...flags].filter(Boolean).join(' ')};
 }
